@@ -89,3 +89,5 @@
 @media(max-width:760px){.catalog-main .km-item{grid-template-columns:1fr 1fr}.catalog-main .km-item>strong{grid-column:1/-1}.catalog-main .km-item>button{grid-column:1/-1;width:auto}.catalog-main .km-section{padding:10px}}
 
 .catalog-main #drafts .catalog-entry>strong{font-size:17px}.catalog-main #drafts .catalog-entry>p{overflow-wrap:anywhere}.catalog-main #drafts .catalog-entry>details{color:#675e53}.catalog-main #draftSummary{margin-top:12px}
+
+.catalog-main .km-actions{border-top:1px solid #ded2bd;padding-top:10px}.catalog-main .km-controls button{min-height:48px}.catalog-main .km-panel :focus-visible{outline-offset:3px}

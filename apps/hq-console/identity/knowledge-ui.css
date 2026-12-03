@@ -17,3 +17,6 @@
 .knowledge-block>button{width:100%;margin-top:10px}.knowledge-locations{margin-top:12px;background:#f5efe3;border-radius:8px;padding:10px}.knowledge-location{padding:8px;border-bottom:1px solid #ded2bd}.knowledge-location p{margin:3px 0;overflow-wrap:anywhere}.knowledge-steps{padding-left:28px}.knowledge-steps li{padding:10px 4px;font-size:19px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.knowledge-alert{background:#f5e8db;padding:12px;border-left:3px solid #a06e38;white-space:pre-wrap;overflow-wrap:anywhere}.knowledge-photo{width:min(100%,320px);max-height:280px;object-fit:contain;background:#f4eee2;border-radius:8px}
 @media(max-width:750px){.knowledge-app{padding:12px 10px 44px}.knowledge-search button{width:auto}.knowledge-tabs button,.knowledge-pager button{width:auto;flex:1 1 42%}.knowledge-results{grid-template-columns:1fr 1fr}.knowledge-app button.knowledge-result{font-size:16px;padding:10px;min-height:76px}.knowledge-block{padding:12px}.knowledge-steps li{font-size:18px}.knowledge-context select{width:100%}}
 @media(max-width:360px){.knowledge-results{grid-template-columns:1fr}}
+
+/* A store selection is an explicit step, not a hidden default. */
+.knowledge-context select{min-height:52px}.knowledge-app button:focus-visible{outline-offset:3px}.knowledge-app button:active{transform:translateY(1px)}

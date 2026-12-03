@@ -2,7 +2,8 @@
 The C integration binds the actual private knowledge implementation to app.state.
 No default fake backend, no fallback to POS sessions, no new database.
 """
-from typing import Literal
+from typing import Literal, Annotated
+from decimal import Decimal, InvalidOperation
 import os
 from .hq_catalog_api import fail as catalog_fail
 from copy import deepcopy
@@ -69,7 +70,7 @@ class ManagerInput(Safe):
     unit: str = Field(default="",max_length=40)
 class ManagerMethod(Safe):
     inputs: list[ManagerInput] = Field(default_factory=list,max_length=150)
-    steps: list[str] = Field(default_factory=list,max_length=100)
+    steps: list[Annotated[str, Field(max_length=4000)]] = Field(default_factory=list,max_length=100)
     glassware: str = Field(default="",max_length=200)
     notes: str = Field(default="",max_length=4000)
 class ManagerMethods(Safe):
@@ -142,6 +143,30 @@ class Detail(Item):
     slots: list[Slot] = Field(default_factory=list,max_length=100)
     has_photo: bool = False
     allergens: str = ""
+
+def validate_manager_methods(body):
+    """Reject blank steps, malformed quantities and duplicate input keys before any source write.
+    Source adapter still owns actual reference, unit and revision validation.
+    """
+    for name,method in (("standard",body.methods.standard),("premix",body.methods.premix)):
+        if method is None:continue
+        label="标准做法" if name=="standard" else "替代做法"
+        seen=set()
+        for i,step in enumerate(method.steps,1):
+            if not step.strip():fail("EMPTY_STEP",f"{label}第{i}步为空，请填写或移除。",422)
+        for i,item in enumerate(method.inputs,1):
+            key=(item.item_type,item.item_id)
+            if key in seen:fail("DUPLICATE_INPUT",f"{label}第{i}项物品重复，请核对合并数量。",422)
+            seen.add(key)
+            q=item.quantity.strip()
+            # Free-text legacy amount is not converted or guessed; numerical values must be finite and positive.
+            if q:
+                try:value=Decimal(q)
+                except InvalidOperation:
+                    if q.lower() in {"nan","inf","infinity","+inf","-inf"}:fail("INVALID_AMOUNT",f"{label}第{i}项数量无效。",422)
+                else:
+                    if not value.is_finite() or value<=0:fail("INVALID_AMOUNT",f"{label}第{i}项数量须为正数。",422)
+                if not item.unit.strip() and item.item_type in {"material","semifinished"}:fail("UNIT_REQUIRED",f"{label}第{i}项请填写实际单位。",422)
 
 def sanitize_detail(raw, legal, store, product_id):
     # Never send arbitrary source fields (costs, suppliers, proof, internal IDs).
@@ -321,9 +346,11 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         legal,tr=manager_actor(request,"hq.catalog.draft")
         service=manager_service()
         checked_product(service,legal,body.product_id)
+        if len(body.reason.strip())<8:fail("REASON_REQUIRED","请填写至少8个字的实际修改理由。",422)
         if body.kind=="recipe":
             if body.methods is None or body.alternative_enabled is None or any(v is not None for v in (body.store_id,body.item_type,body.item_id,body.location)):
                 fail("RECIPE_FIELDS","请选择完整制作标准及替代开关。",422)
+            validate_manager_methods(body)
             if body.product_id.startswith(("C","P")) and not any(s.strip() for s in body.methods.standard.steps):fail("RECIPE_STEPS","请填写至少一个标准制作步骤。",422)
             if body.alternative_enabled and (not body.methods.premix or not any(s.strip() for s in body.methods.premix.steps)):
                 fail("PREMIX_STEPS","开启替代做法前，请先填写实际制作步骤。",422)
