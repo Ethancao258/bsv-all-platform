@@ -1,12 +1,16 @@
 """Staff knowledge permission must not imply POS authority."""
 from .conftest import create_person,onboard,grant_action,admin_post
 from services.api.identity.api import router
+from sqlalchemy import select
+from domains.workforce.identity.models import AuthLink
 from domains.workforce.identity.core import has_action
 
 def test_store_knowledge_without_pos_and_revocation():
     user,one,two,tr,_=create_person("knowledge-reader")
     onboard(tr,one,two)
-    subject="isolated:knowledge-reader"
+    with router.session() as db:
+        subject=db.scalar(select(AuthLink.auth_subject_id).where(AuthLink.tr_code==tr, AuthLink.revoked_at.is_(None)))
+        assert subject
     action="store.knowledge.read"
     with router.session() as db:
         assert not has_action(db,subject,action,"BSVT","DEMO_LEGAL")

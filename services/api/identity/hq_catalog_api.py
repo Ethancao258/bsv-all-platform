@@ -58,6 +58,7 @@ class Draft(BaseModel):
     record_id: str = ""
     fields: dict[str, str] = Field(default_factory=dict)
     reason: str = Field(min_length=8, max_length=500)
+    request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -224,12 +225,39 @@ def save_json(path, value):
         if os.path.exists(temp):
             os.unlink(temp)
 
-def new_draft(root, entity, actor, payload):
-    key = uuid.uuid4().hex
+def new_draft(root, entity, actor, payload, *, key=None):
+    key = key or uuid.uuid4().hex
     data = {"id": key, "legal_entity": entity, "created_by": actor, "created_at": now(),
             "status": "PENDING_REVIEW", **payload}
     save_json(root / (key+".json"), data)
     return data
+
+def create_idempotent_draft(root, entity, actor, body, build):
+    """Reserve one durable draft for a request, including retries after a lost response.
+    Use the existing private draft authority, never an additional database.
+    Authorization must have been rechecked by the caller before receipt lookup.
+    """
+    request_id = body.request_id
+    if not request_id:
+        return new_draft(root, entity, actor, build())
+    canonical = json.dumps(body.model_dump(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    key = hashlib.sha256(json.dumps([entity, actor, request_id], separators=(",", ":")).encode()).hexdigest()[:32]
+    fd = os.open(root / ".create.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        file = root / (key + ".json")
+        if file.is_symlink():
+            fail("REQUEST_CONFLICT", "请求记录异常，请联系总部。")
+        if file.exists():
+            data = json.loads(file.read_text(encoding="utf-8"))
+            if (data.get("legal_entity") != entity or data.get("created_by") != actor
+                    or data.get("request_id") != request_id or data.get("request_fingerprint") != fingerprint):
+                fail("REQUEST_CONFLICT", "此提交编号已用于不同内容，请核对审批记录。")
+            return data
+        payload = build()
+        payload.update(request_id=request_id, request_fingerprint=fingerprint)
+        return new_draft(root, entity, actor, payload, key=key)
 
 def list_drafts(root, entity):
     output = []
@@ -435,18 +463,22 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
     @app.post("/api/v1/hq/catalog/drafts", include_in_schema=False)
     def create(request: Request, body: Draft):
         entity,tr = actor(request,"draft")
-        path,digest = active_source()
-        rows=rows_for(path);check_draft(body,rows,digest)
-        root=private_root();payload=body.model_dump()
         if body.kind=="sale":
             require_sale_action(request,entity)
-            from bsv_hq_live_sale import facts
-            current=facts(rows);payload["sale_facts"]={k:current[k] for k in body.fields}
-        if body.kind=="create":
-            from bsv_hq_ids import allocate
-            try:payload["record_id"]=allocate(root,body.domain,tr,{row["id"] for group in rows.values() for row in group})[0]
-            except ValueError:fail("ID_HISTORY_REQUIRED","永久ID历史尚未核验或号段耗尽。",409)
-        return new_draft(root,entity,tr,payload)
+        root=private_root()
+        def build():
+            path,digest = active_source()
+            rows=rows_for(path);check_draft(body,rows,digest)
+            payload=body.model_dump(exclude_none=True)
+            if body.kind=="sale":
+                from bsv_hq_live_sale import facts
+                current=facts(rows);payload["sale_facts"]={k:current[k] for k in body.fields}
+            if body.kind=="create":
+                from bsv_hq_ids import allocate
+                try:payload["record_id"]=allocate(root,body.domain,tr,{row["id"] for group in rows.values() for row in group})[0]
+                except ValueError:fail("ID_HISTORY_REQUIRED","永久ID历史尚未核验或号段耗尽。",409)
+            return payload
+        return create_idempotent_draft(root,entity,tr,body,build)
 
     @app.post("/api/v1/hq/catalog/drafts/{key}/review", include_in_schema=False)
     def review(request: Request, key: str, body: Review):
