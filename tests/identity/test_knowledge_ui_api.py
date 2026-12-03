@@ -34,3 +34,18 @@ def test_staff_transport_uses_real_session_and_scope(monkeypatch,client):
     assert user.get("/api/v1/knowledge/search",params={**query,"store_id":"BSVM"}).status_code==403
     assert user.get("/api/v1/knowledge/detail",params={**query,"product_id":"C000001"}).status_code==200
     assert user.get("/staff/knowledge").status_code==200
+
+
+@pytest.mark.parametrize("quantity,unit,steps,repeat,code",[
+    ("-1","mL",["one"],False,"INVALID_AMOUNT"),
+    ("NaN","mL",["one"],False,"INVALID_AMOUNT"),
+    ("30","",["one"],False,"UNIT_REQUIRED"),
+    ("30","mL",["one"," "],False,"EMPTY_STEP"),
+    ("30","mL",["one"],True,"DUPLICATE_INPUT"),
+])
+def test_recipe_validation(quantity,unit,steps,repeat,code):
+    from services.api.identity.knowledge_ui_api import ManagerDraft,validate_manager_methods
+    item={"item_type":"material","item_id":"M000001","name":"fixture","quantity":quantity,"unit":unit}
+    body=ManagerDraft(kind="recipe",product_id="C000001",base_revision="r1",request_id="a"*32,reason="fixture reason",alternative_enabled=False,methods={"standard":{"inputs":[item,item] if repeat else [item],"steps":steps}})
+    with pytest.raises(HTTPException) as exc:validate_manager_methods(body)
+    assert exc.value.detail["code"]==code

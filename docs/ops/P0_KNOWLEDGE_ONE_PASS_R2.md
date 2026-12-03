@@ -1,3 +1,6 @@
+# Superseded by P0_KNOWLEDGE_ONE_PASS_R3.md
+Historical R2 handoff. Use the R3 exact path map and read-only inventory for new deployments.
+
 # P0_KNOWLEDGE_LIVE — R2 single-pass host handoff
 ## Pre-developed
 Existing HQ /hq/catalog: focused mobile full-width editor, fields grouped, actual ID search, draft diff, inline error correction, three-way version conflict review, durable request-id replay (existing private draft authority, no new DB), sales states and independent approval; knowledge manager within C/P/K detail with standard/premix inputs & ordered steps, toggle, actual item selection, exact-store location and approval queue. Existing identity /staff/knowledge: store-verified browse/search, product detail, location expand, bundle choices, photos, standard/premix gate, error recovery. Workbench quick entry only if actual identity+backend context succeeds. Same origin and existing service/PG.

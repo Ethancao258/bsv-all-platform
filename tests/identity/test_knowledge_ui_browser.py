@@ -114,3 +114,41 @@ def test_manager_knowledge_method_and_location(width):
         assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth+2")
         assert not errors
         browser.close()
+
+
+def test_multiple_store_selection_and_fresh_premix():
+    other={**SCOPE,"store_id":"fixture-other","name":"另一测试门店"}
+    scopes=[SCOPE,other]
+    searches=[]
+    detail_calls=[]
+    valid=True
+    def route(req):
+        url=urlsplit(req.request.url);path=url.path;params=parse_qs(url.query)
+        files={"/staff/knowledge":STAFF/"knowledge.html","/assets/style.css":STAFF/"assets/style.css","/hq-assets/knowledge-ui.js":HQ/"knowledge-ui.js","/hq-assets/knowledge-ui.css":HQ/"knowledge-ui.css"}
+        if asset(req,path,files):return
+        if path.endswith("/context"):return respond(req,{"stores":scopes})
+        if path.endswith("/search"):
+            searches.append(params["store_id"][0])
+            return respond(req,{"source_sha256":SHA,"total":1,"items":[{"product_id":"C000001","name":"测试成品","approved":True}]})
+        if path.endswith("/detail"):
+            detail_calls.append(params["store_id"][0])
+            data={**PRODUCT,"approved":True,"source_sha256":SHA,"has_photo":False,"slots":[],"allergens":"","alternative_enabled":True,"premix_status":"READY" if valid else "UNAVAILABLE","methods":{"standard":METHOD,"premix":{**METHOD,"steps":["仅在有效时可见"]} if valid else None}}
+            return respond(req,data)
+        return req.fulfill(status=404,body="")
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+        page=browser.new_page(viewport={"width":390,"height":850})
+        page.route("https://bsv-knowledge.test/**",route)
+        page.goto("https://bsv-knowledge.test/staff/knowledge")
+        expect(page.get_by_text("先选择你现在工作的门店，避免查到其他店的物料位置。")).to_be_visible()
+        assert not searches
+        page.locator("#knowledgeStore").select_option("1")
+        page.get_by_role("button",name="测试成品").click()
+        expect(page.get_by_text("测试步骤一")).to_be_visible()
+        assert searches==["fixture-other"] and detail_calls==["fixture-other"]
+        valid=False
+        page.get_by_role("button",name="替代做法",exact=True).click()
+        expect(page.get_by_text("本店暂未开放替代做法。请按标准做法制作。")).to_be_visible()
+        assert detail_calls==["fixture-other","fixture-other"]
+        expect(page.get_by_text("仅在有效时可见")).to_have_count(0)
+        browser.close()
