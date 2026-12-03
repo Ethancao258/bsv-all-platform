@@ -202,7 +202,7 @@ def to_document(payload):
             inputs.append(item)
         meta=method.get("step_metadata") or [{} for _ in method["steps"]]
         if len(meta)!=len(method["steps"]):fail("STEP_METADATA_MISMATCH","制作步骤附加信息不一致。")
-        value={"inputs":inputs,"steps":[{"text":text,**info} for text,info in zip(method["steps"],meta)]}
+        value={"inputs":inputs,"steps":[{"text":text,**{k:v for k,v in info.items() if v is not None}} for text,info in zip(method["steps"],meta)]}
         for field in ("glassware","notes","image_refs"):
             if method.get(field):value[field]=method[field]
         result["methods"][key]=value
@@ -261,9 +261,20 @@ class KnowledgeBackend:
             return {"product_id":product,"name":master["name_zh"],"english_name":master.get("name_en") or "","category":master.get("category_l1") or "",
                     "approved":True,"source_sha256":value["source_sha256"],"recipe_revision_id":value["recipe_revision_id"],
                     "methods":{"standard":methods["standard"],"premix":methods.get("premix")},"alternative_enabled":allowed,"premix_evidence":evidence,
-                    "has_photo":False,"allergens":master.get("allergen") or ""}
+                    "has_photo":bool(self._approved_photo(master,product)),"allergens":master.get("allergen") or ""}
+    @staticmethod
+    def _approved_photo(master,product):
+        if not product.startswith("C") or master.get("image_review_second") not in APPROVED:return None
+        from bsv_collab import _media_file
+        return _media_file(product,master.get("final_image_file"))
     def photo(self,legal,store,product,revision):
-        fail("PHOTO_MISSING","没有经核准的出品图。")
+        import mimetypes
+        with self.read() as (cur,host):
+            host.require_store(cur,legal,store)
+            if pg.recipe_head(cur,legal,product)!=revision:fail("STALE_HEAD","制作版本已更新，请重新读取。")
+            file=self._approved_photo(host.require_product(cur,legal,product),product)
+            if not file or file.stat().st_size>5*1024*1024:fail("PHOTO_MISSING","没有经核准的出品图。")
+            return file.read_bytes(),mimetypes.guess_type(str(file))[0]
     def manager_detail(self,legal,product):
         with self.read() as (cur,host):
             master=host.require_product(cur,legal,product)
@@ -286,7 +297,7 @@ class KnowledgeBackend:
                 except KnowledgeError:continue
                 stores.append({"legal_entity_id":legal,"store_id":store,"name":name})
             methods={k:ui_method(v,lambda t,i:host.resolve_item(cur,legal,t,i)) for k,v in doc["methods"].items()}
-            return {"product_id":product,"name":master["name_zh"],"recipe_revision_id":version,"methods":{"standard":methods["standard"],"premix":methods.get("premix")},"alternative_enabled":doc["alternative_enabled"],"stores":stores}
+            return {"product_id":product,"name":master["name_zh"],"recipe_revision_id":version,"methods":{"standard":methods["standard"],"premix":methods.get("premix")},"alternative_enabled":doc["alternative_enabled"],"stores":stores,"units":sorted(host.units(cur,legal))}
     def manager_items(self,legal,q,item_type,limit):
         typ=ITEM_TYPES[item_type]
         with self.read() as (cur,host):
@@ -304,7 +315,9 @@ class KnowledgeBackend:
             WHERE h.legal_entity_id=%s AND h.store_id=%s AND h.item_type=%s AND h.item_id=%s""",(legal,store,typ,item_id))
             row=cur.fetchone();loc=row[1] if row else []
             result={k:"" for k in LOCATION_KEYS}
-            if loc:result.update(area=" · ".join(loc[0]["path"]),note=loc[0].get("note",""))
+            if loc:result.update(area=loc[0]["path"][0],note=loc[0].get("note",""))
+            if loc:
+                for key,part in zip(LOCATION_KEYS[1:-1],loc[0]["path"][1:]):result[key]=part
             return {"revision_id":head_token(row[0] if row else None),**result,"existing_locations":loc}
     def manager_submit(self,legal,actor,payload):
         from services.api.identity.hq_catalog_api import private_root,create_idempotent_draft
@@ -326,12 +339,33 @@ class KnowledgeBackend:
                     loc=payload["location"]
                     path=[loc[k].strip() for k in LOCATION_KEYS[:-1] if loc.get(k,"").strip()]
                     entries=[{"path":path,**({"note":loc["note"].strip()} if loc.get("note","").strip() else {})}] if path else []
-                    # Preserve existing additional locations and photo references.
                     old=current["existing_locations"]
-                    if entries and old and old[0].get("photo_ref"):entries[0]["photo_ref"]=old[0]["photo_ref"]
-                    if old and all(loc.get(k,"")==current.get(k,"") for k in LOCATION_KEYS):entries=old
+                    if loc.get("replacement_locations") is not None:
+                        entries=[{k:v for k,v in x.items() if v is not None} for x in loc["replacement_locations"]]
+                        # Existing photo evidence can survive only for an identical confirmed location.
+                        for entry in entries:
+                            if entry.get("photo_ref") and entry not in old:fail("LOCATION_EVIDENCE_REQUIRED","新位置不能沿用旧照片作为证据。")
+                    elif old and all(loc.get(k,"")==current.get(k,"") for k in LOCATION_KEYS):entries=old
                     elif entries:entries.extend(old[1:])
                     record.update(item_type=typ,locations=validate_locations(entries))
+                elif kind=="premix":
+                    host.require_store(cur,legal,payload["store_id"])
+                    head=pg.recipe_head(cur,legal,product)
+                    if not head or head!=payload["base_revision"]:fail("STALE_BASELINE","制作版本已更新，重新核验预调。")
+                    cur.execute("SELECT document FROM catalog.knowledge_recipe_revision WHERE revision_id=%s",(head,))
+                    doc=cur.fetchone()[0]
+                    evidence=payload["premix_confirmation"]
+                    expiry=datetime.fromisoformat(evidence["valid_until"])
+                    now=datetime.now(timezone.utc)
+                    if expiry.tzinfo is None or expiry<=now:fail("BAD_EXPIRY","请填写实际未来有效期。")
+                    if evidence["enabled"]:
+                        if not doc["alternative_enabled"]:fail("PREMIX_DISABLED","总部未批准替代做法。")
+                        needed={x["item_id"] for x in doc["methods"]["premix"]["inputs"] if x["item_type"]=="P"}
+                        batches=evidence["batches"]
+                        if len(batches)!=len(needed) or {x["item_id"] for x in batches}!=needed:fail("PREMIX_EVIDENCE_REQUIRED","逐一核验实际预调半成品。")
+                        for x in batches:
+                            exp=datetime.fromisoformat(x["expires_at"])
+                            if not x["batch"].strip() or not x["label"].strip() or not x["storage_checked"] or exp.tzinfo is None or expiry>exp:fail("PREMIX_EVIDENCE_REQUIRED","核验批次、瓶签、存储条件和实际期限。")
                 else:fail("BAD_KIND","未知制作资料变更。")
                 return record
         value=create_idempotent_draft(root,legal,actor,RequestBody(request_id=payload["request_id"],payload=payload),build)
@@ -342,7 +376,7 @@ class KnowledgeBackend:
         result=[]
         for row in rows:
             if not row["kind"].startswith("knowledge_") or row["record_id"]!=product:continue
-            result.append({**receipt(row),"kind":row["kind"].removeprefix("knowledge_"),"label":product,"summary":row["reason"],"reason":row["reason"],"created_by":row["created_by"],"reviewed_by":row.get("reviewed_by"),"changes":[json.dumps(row.get("document") or row.get("locations"),ensure_ascii=False)]})
+            result.append({**receipt(row),"kind":row["kind"].removeprefix("knowledge_"),"label":product,"summary":row["reason"],"reason":row["reason"],"created_by":row["created_by"],"reviewed_by":row.get("reviewed_by"),"changes":[json.dumps(row.get("document") or row.get("locations") or row["knowledge"].get("premix_confirmation"),ensure_ascii=False)]})
         return result[:limit]
     def manager_decide(self,legal,actor,draft_id,payload):
         from services.api.identity.hq_catalog_api import private_root,save_json,now
@@ -389,5 +423,12 @@ def publish_knowledge(d):
                 pg.publish_recipe(cur,author=author,reviewer=reviewer,entity=legal,product=product,document=d["document"],revision_id=revision,expected_head=parse_head(payload["base_revision"]),source_sha=d["baseline_sha256"],dependency_sha=d["dependency_sha256"],approval_ref=d["id"],host=host)
             elif d["kind"]=="knowledge_location":
                 pg.publish_location(cur,verifier=reviewer,entity=legal,store=payload["store_id"],item_type=d["item_type"],item_id=payload["item_id"],locations=d["locations"],revision_id=revision,expected_head=parse_head(payload["base_revision"]),evidence_ref=d["id"],host=host)
+            elif d["kind"]=="knowledge_premix":
+                # A lost worker response is recovered by the atomic audit receipt;
+                # never replay an older confirmation over a newer one.
+                cur.execute("SELECT 1 FROM audit.knowledge_activation_event WHERE draft_id=%s AND event_type='knowledge.premix.confirmed'",(d["id"],))
+                if not cur.fetchone():
+                    evidence=payload["premix_confirmation"]
+                    pg.confirm_premix(cur,verifier=reviewer,entity=legal,store=payload["store_id"],product=product,revision_id=payload["base_revision"],enabled=evidence["enabled"],valid_until=datetime.fromisoformat(evidence["valid_until"]),evidence_ref=d["id"],host=host)
             else:fail("BAD_KIND","未知知识发布类型。")
     return {"status":"KNOWLEDGE_ACTIVE","draft_id":d["id"],"revision_id":revision}
