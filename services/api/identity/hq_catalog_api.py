@@ -237,6 +237,30 @@ def new_draft(root, entity, actor, payload, *, key=None):
     save_json(root / (key+".json"), data)
     return data
 
+def request_key(entity, actor, request_id):
+    if not DRAFT_ID.fullmatch(request_id):fail("REQUEST_INVALID","提交编号格式无效。",422)
+    return hashlib.sha256(json.dumps([entity, actor, request_id], separators=(",", ":")).encode()).hexdigest()[:32]
+
+def request_receipt(root, entity, actor, request_id, *, abandon=False):
+    """Serialize lookup/cancellation with creation; a late POST cannot resurrect an abandoned request."""
+    key=request_key(entity,actor,request_id)
+    fd=os.open(root/".create.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"r+") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        file=root/(key+".json")
+        tombstone=root/(key+".abandoned")
+        if file.is_symlink() or tombstone.is_symlink():fail("REQUEST_CONFLICT","提交记录异常。")
+        if file.exists():
+            data=json.loads(file.read_text(encoding="utf-8"))
+            if (data.get("legal_entity"),data.get("created_by"),data.get("request_id"))!=(entity,actor,request_id):
+                fail("REQUEST_CONFLICT","提交记录不一致。")
+            return {"status":"RECORDED","draft_id":key}
+        if tombstone.exists():return {"status":"ABANDONED"}
+        if abandon:
+            save_json(tombstone,{"request_id":request_id,"legal_entity":entity,"created_by":actor,"created_at":now()})
+            return {"status":"ABANDONED"}
+        return {"status":"NOT_FOUND"}
+
 def create_idempotent_draft(root, entity, actor, body, build):
     """Reserve one durable draft for a request, including retries after a lost response.
     Use the existing private draft authority, never an additional database.
@@ -247,7 +271,7 @@ def create_idempotent_draft(root, entity, actor, body, build):
         return new_draft(root, entity, actor, build())
     canonical = json.dumps(body.model_dump(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
-    key = hashlib.sha256(json.dumps([entity, actor, request_id], separators=(",", ":")).encode()).hexdigest()[:32]
+    key = request_key(entity,actor,request_id)
     fd = os.open(root / ".create.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "r+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -260,6 +284,9 @@ def create_idempotent_draft(root, entity, actor, body, build):
                     or data.get("request_id") != request_id or data.get("request_fingerprint") != fingerprint):
                 fail("REQUEST_CONFLICT", "此提交编号已用于不同内容，请核对审批记录。")
             return data
+        tombstone=root/(key+".abandoned")
+        if tombstone.is_symlink():fail("REQUEST_CONFLICT","提交记录异常。")
+        if tombstone.exists():fail("REQUEST_ABANDONED","此提交已安全取消，请重新填写并提交。",409)
         payload = build()
         payload.update(request_id=request_id, request_fingerprint=fingerprint)
         return new_draft(root, entity, actor, payload, key=key)
@@ -464,6 +491,16 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 raise
             entity,_ = actor(request,"review")
         return {"items":list_drafts(private_root(),entity)[:100]}
+
+    @app.get("/api/v1/hq/catalog/requests/{request_id}", include_in_schema=False)
+    def get_request_receipt(request: Request,request_id: str):
+        entity,tr=actor(request,"draft")
+        return request_receipt(private_root(),entity,tr,request_id)
+
+    @app.post("/api/v1/hq/catalog/requests/{request_id}/abandon", include_in_schema=False)
+    def abandon_request_receipt(request: Request,request_id: str):
+        entity,tr=actor(request,"draft")
+        return request_receipt(private_root(),entity,tr,request_id,abandon=True)
 
     @app.post("/api/v1/hq/catalog/drafts", include_in_schema=False)
     def create(request: Request, body: Draft):

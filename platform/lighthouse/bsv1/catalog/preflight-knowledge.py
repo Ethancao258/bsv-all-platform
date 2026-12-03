@@ -25,6 +25,7 @@ FILES=(
     "platform/lighthouse/internal-stage/ingress.py",
     "docs/ops/KNOWLEDGE_UI_ADAPTER_R2.md",
     "docs/ops/P0_KNOWLEDGE_ONE_PASS_R3.md",
+    "platform/lighthouse/bsv1/catalog/preflight-knowledge.py",
     "tests/identity/test_knowledge_ui_api.py",
     "tests/identity/test_knowledge_ui_browser.py",
     "tests/identity/test_hq_catalog_ui_browser.py",
@@ -50,7 +51,10 @@ def verify(root,expected,candidate=None):
         if not path.is_file() or path.resolve()!=path:raise ValueError("FILE_MISSING_OR_SYMLINK:"+rel)
         git(root,"ls-files","--error-unmatch","--",rel)
         if git(root,"status","--porcelain","--",rel):raise ValueError("FILE_NOT_AT_HEAD:"+rel)
-        out.append({"path":rel,"sha256":sha256(path)})
+        actual=sha256(path)
+        blob=subprocess.run(["git","-C",str(root),"show","HEAD:"+rel],check=True,capture_output=True,timeout=15).stdout
+        if hashlib.sha256(blob).hexdigest()!=actual:raise ValueError("FILE_CONTENT_NOT_AT_HEAD:"+rel)
+        out.append({"path":rel,"sha256":actual})
     return out
 def verify_private(manifest):
     data=json.loads(manifest.read_text(encoding="utf-8"))

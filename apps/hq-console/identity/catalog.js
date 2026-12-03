@@ -16,7 +16,29 @@ function fieldIssue(input,message){const group=input.closest(".catalog-field-gro
 function updateCount(){const n=[...$("fields").querySelectorAll("[data-field]")].filter(x=>x.value!==x.dataset.original).length;$("changeCount").textContent=n?"已修改 "+n+" 项 · 提交前可检查修改清单":"尚未修改资料";}
 function setEditing(value){const work=document.querySelector(".catalog-work");work.classList.toggle("is-editing",value);if(!value)work.classList.remove("is-expanded");$("backList").hidden=!value;$("expandEdit").hidden=!value;$("expandEdit").textContent="扩大编辑区域";$("productToolbar").classList.toggle("mobile-hide",value);}
 function showRecovery(title,copy,actions=[]){$("recovery").hidden=false;$("recoveryTitle").textContent=title;$("recoveryText").textContent=copy;$("recoveryActions").replaceChildren();for(const [label,fn] of actions){const b=el("button",label);b.type="button";b.className="secondary";b.onclick=run(fn);$("recoveryActions").append(b);}$("recoveryTitle").focus({preventScroll:true});$("recovery").scrollIntoView({block:"nearest"});}
-function closeRecovery(){if(!pending)$("recovery").hidden=true;}
+let recoveredRequest=null;
+function receiptStorageKey(who){return "bsv.catalog.pending.v1:"+who;}
+function rememberReceipt(who,id){try{sessionStorage.setItem(receiptStorageKey(who),id);}catch{/* storage unavailable: in-memory retry remains */}}
+function forgetReceipt(who,id){try{if(sessionStorage.getItem(receiptStorageKey(who))===id)sessionStorage.removeItem(receiptStorageKey(who));}catch{}}
+function closeRecovery(){if(!pending&&!recoveredRequest)$("recovery").hidden=true;}
+async function recoverStoredReceipt(){
+ if(pending||!caps.draft)return;
+ let id;try{id=sessionStorage.getItem(receiptStorageKey(actor));}catch{return;}
+ if(!id||!/^[0-9a-f]{32}$/.test(id)){recoveredRequest=null;return;}
+ recoveredRequest={actor,id};
+ try{const data=await call("/requests/"+id);await resolveStoredReceipt(data);}
+ catch{showRecovery("需要核对之前的提交","暂未确认结果。不要重复创建，先查询服务器记录。",[["重新核对",recoverStoredReceipt]]);}
+}
+async function resolveStoredReceipt(data){
+ if(!recoveredRequest)return;
+ if(data.status==="RECORDED"||data.status==="ABANDONED"){
+  const prior=recoveredRequest;forgetReceipt(prior.actor,prior.id);recoveredRequest=null;closeRecovery();
+  if(data.status==="RECORDED"){showRecovery("之前的提交已记录","不需要重新填写或提交。请查看审批中的实际状态。",[["查看审批记录",async()=>{showPane("approvals");await drafts();closeRecovery();}]]);}
+  else say("未完成的旧提交已安全取消，可以重新编辑。");
+  return;
+ }
+ showRecovery("上一笔提交尚未找到","可能没有到达服务器，也可能仍在传输。可再次核对；若确认不再继续，安全取消旧请求后再重建。输入内容未存入浏览器。",[["重新核对",recoverStoredReceipt],["安全取消未完成提交",async()=>{if(!recoveredRequest)return;if(!confirm("仅取消尚未生成草稿的旧请求。如果草稿已存在，系统将返回原记录，不会删除。"))return;const data=await call("/requests/"+recoveredRequest.id+"/abandon","POST",{});await resolveStoredReceipt(data);}]]);
+}
 function errorRecovery(err){
  if(pending&&(err.unknown||err.status>=500)){showRecovery("需要确认本次提交结果","输入已保留。不要重复新建草稿，核对同一次提交即可。",[["核对并继续",sendPending]]);return;}
  if(err.status===401){showRecovery("登录已过期","请在个人中心重新登录后回来，保留当前页面，不必重新填写。",pending?[["重新登录后核对提交",sendPending]]:[]);const a=el("a","打开个人中心");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
@@ -46,8 +68,8 @@ async function recoverBaseline(){
  box.append(applyButton);
 }
 function freezePending(value){const nodes=[...$("edit").querySelectorAll("input,textarea,select,button"),...$("productToolbar").querySelectorAll("input,select,button"),...$("saleForm").querySelectorAll("textarea,button"),...$("saleRows").querySelectorAll("button"),$("refresh"),$("prev"),$("next"),$("saleRefresh"),$("saleSearch")];for(const x of nodes){if(value){x.dataset.wasDisabled=String(x.disabled);x.disabled=true;}else if("wasDisabled" in x.dataset){x.disabled=x.dataset.wasDisabled==="true";delete x.dataset.wasDisabled;}}}
-async function sendPending(){const request=pending;if(!request||request.sending)return;request.sending=true;say("正在核对本次提交…");try{const current=await call("/status");if(current.actor!==request.actor)throw new CatalogError("必须使用最初提交的账号核对。",403,"ACTOR_CHANGED");const result=await call("/drafts","POST",request.payload);pending=null;freezePending(false);closeRecovery();if(request.payload.kind==="sale"){$("saleList").value="";$("saleUnlist").value="";$("saleReason").value="";renderSaleSelection();renderSaleRows();say("销售审批已提交："+result.id+"；尚未发布。");}else{$("reason").value="";for(const x of $("fields").querySelectorAll("[data-field]"))x.dataset.original=x.value;updateCount();say("草稿已提交："+result.id+"；未生效。");}setEditing(false);showPane("approvals");try{await drafts();}catch(e){showRecovery("提交已确认","审批列表暂未加载，不要重新提交。",[["刷新审批",drafts]]);}}catch(error){if(error.unknown||error.status>=500)request.uncertain=true;if(!error.unknown&&error.status<500&&!(request.uncertain&&(error.status===401||error.status===403||error.status===0))){pending=null;freezePending(false);}throw error;}finally{request.sending=false;}}
-async function submitOnce(payload){if(pending)throw new CatalogError("请先核对上一笔提交。",0,"PENDING_RECEIPT",true);if(!globalThis.crypto?.randomUUID)throw new CatalogError("请通过正式HTTPS网页提交。");pending={actor,payload:{...payload,request_id:crypto.randomUUID().replaceAll("-","")}};freezePending(true);await sendPending();}
+async function sendPending(){const request=pending;if(!request||request.sending)return;request.sending=true;say("正在核对本次提交…");try{const current=await call("/status");if(current.actor!==request.actor)throw new CatalogError("必须使用最初提交的账号核对。",403,"ACTOR_CHANGED");const result=await call("/drafts","POST",request.payload);forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);closeRecovery();if(request.payload.kind==="sale"){$("saleList").value="";$("saleUnlist").value="";$("saleReason").value="";renderSaleSelection();renderSaleRows();say("销售审批已提交："+result.id+"；尚未发布。");}else{$("reason").value="";for(const x of $("fields").querySelectorAll("[data-field]"))x.dataset.original=x.value;updateCount();say("草稿已提交："+result.id+"；未生效。");}setEditing(false);showPane("approvals");try{await drafts();}catch(e){showRecovery("提交已确认","审批列表暂未加载，不要重新提交。",[["刷新审批",drafts]]);}}catch(error){if(error.unknown||error.status>=500)request.uncertain=true;if(!error.unknown&&error.status<500&&!(request.uncertain&&(error.status===401||error.status===403||error.status===0))){forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);}throw error;}finally{request.sending=false;}}
+async function submitOnce(payload){if(recoveredRequest){await recoverStoredReceipt();return;}if(pending)throw new CatalogError("请先核对上一笔提交。",0,"PENDING_RECEIPT",true);if(!globalThis.crypto?.randomUUID)throw new CatalogError("请通过正式HTTPS网页提交。");pending={actor,payload:{...payload,request_id:crypto.randomUUID().replaceAll("-","")}};rememberReceipt(actor,pending.payload.request_id);freezePending(true);await sendPending();}
 const paneButtons=[...document.querySelectorAll("[data-catalog-view]")];
 function showPane(name){
  if(window.BSVKnowledgeManager?.hasPending()&&name!=="products"){say("请先核对制作知识提交，再切换操作。",true);return;}
@@ -88,6 +110,7 @@ async function refresh(){
  $("counts").replaceChildren(...Object.keys(labels).map(k=>{let box=el("div",labels[k]);box.append(el("strong",data.counts[k]??0));return box;}));
  offset=0;await records();say(data.activation==="PRODUCTION"?"资料已加载。":"当前为演练模式；不可执行正式销售发布。");
  if(caps.sale&&caps.draft){try{await sales();}catch(error){$("saleState").textContent="销售状态暂不可用："+detailError(error);}}
+ recoveredRequest=null;await recoverStoredReceipt();
 }
 async function records(){
  if(!active)throw Error("请先核验活动版本。");
