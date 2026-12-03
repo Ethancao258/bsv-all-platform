@@ -118,6 +118,7 @@ class ManagerQueueItem(ManagerReceipt):
     changes: list[str] = Field(default_factory=list,max_length=300)
 class ManagerDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    product_id: str = Field(pattern=r"^[CPK]\d{6}$")
     decision: Literal["approve","reject","release"]
     reason: str = Field(min_length=8,max_length=500)
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
@@ -353,4 +354,13 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         legal,tr=manager_actor(request,"hq.catalog.release.request" if body.decision=="release" else "hq.catalog.review")
         service=manager_service()
         if not 1<=len(draft_id)<=120 or "/" in draft_id:fail("DRAFT_INVALID","请选择实际审批记录。",422)
+        checked_product(service,legal,body.product_id)
+        records=[ManagerQueueItem.model_validate(x) for x in service.manager_queue(legal,body.product_id,100)]
+        row=next((x for x in records if x.draft_id==draft_id),None)
+        if not row:fail("DRAFT_NOT_FOUND","未找到本商品的审批记录。",404)
+        if row.created_by==tr:fail("SEPARATION_OF_DUTIES","不能审核本人提交的资料。",403)
+        if body.decision=="release" and row.reviewed_by!=tr:fail("REVIEWER_REQUIRED","须由实际独立审核人申请生效。",403)
+        if row.status!=body.expected_status:fail("STALE_REVIEW","审批进度已变化，请刷新记录。",409)
+        if (body.decision=="release" and row.status!="REVIEWED_NOT_PUBLISHED") or (body.decision!="release" and row.status!="PENDING_REVIEW"):
+            fail("STALE_REVIEW","当前审批状态不允许该操作，请刷新记录。",409)
         return ManagerReceipt.model_validate(service.manager_decide(legal,tr,draft_id,body.model_dump())).model_dump()

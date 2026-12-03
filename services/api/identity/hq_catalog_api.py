@@ -221,6 +221,11 @@ def save_json(path, value):
             out.flush()
             os.fsync(out.fileno())
         os.replace(temp, path)
+        parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
     finally:
         if os.path.exists(temp):
             os.unlink(temp)

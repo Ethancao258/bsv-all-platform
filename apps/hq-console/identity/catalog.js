@@ -135,7 +135,7 @@ function renderEdit(){
  if(kind!=="retire"){
   const entries=kind==="create"?allowedFields.map(k=>[k,""]):Object.entries(selected?.fields||{});
   const sections=new Map();
-  for(const [k,v] of entries){const title=groupFor(k);if(!sections.has(title)){const fieldset=el("fieldset");fieldset.className="catalog-field-group";fieldset.dataset.group=title;fieldset.append(el("legend",title));sections.set(title,fieldset);}
+  for(const [k,v] of entries){if(forbidden.has(k)&&!allowedFields.includes(k)&&domain!=="T")continue;const title=groupFor(k);if(!sections.has(title)){const fieldset=el("fieldset");fieldset.className="catalog-field-group";fieldset.dataset.group=title;fieldset.append(el("legend",title));sections.set(title,fieldset);}
    const section=sections.get(title),label=el("label",fieldName(k));
    if(!editable||!allowedFields.includes(k)){const value=el("p",String(v??"未填写"));value.className="catalog-read-value";section.append(el("strong",k),value);continue;}
    const long=/配方|步骤|文案|故事|说明|内容|条件/.test(k),input=el(long?"textarea":"input");if(long)input.rows=4;else input.type="text";input.maxLength=4000;input.dataset.field=k;input.value=v??"";input.dataset.original=input.value;input.id="field-"+k;label.htmlFor=input.id;if(hints[k]){const hint=el("small",hints[k]);hint.className="catalog-field-hint";label.append(hint);}if(/售价|投料数量/.test(k))input.inputMode="decimal";
@@ -184,22 +184,49 @@ async function preview(){
  $("submitExcel").disabled=!d.review_ready||d.status==="IDEMPOTENT_NOOP";say("预览完成，未写入商品主库。");
 }
 function renderCellReview(box,review){if(!review)return;box.append(el("h3","逐格差异 · "+review.total+"处"));for(const x of review.cells||[]){box.append(el("p",x.address+" · "+x.field+"： "+String(x.before??"空")+" → "+String(x.after??"空")+(x.formula_cache?"（公式缓存，未验证计算）":"")));}if(review.blocked_count){box.append(el("p","受保护或未登记变更："+review.blocked_count));for(const x of review.blocked||[])box.append(el("p",x));}if(review.truncated)box.append(el("p","超过单次300处可完整审核上限，请拆分批次。"));}
+function approvalAction(x){
+ if(x.status==="PENDING_REVIEW"){return caps.review&&x.created_by!==actor&&(x.kind!=="sale"||caps.sale)?"审核本次变更":"等待另一位授权管理者审核";}
+ if(x.status==="REVIEWED_NOT_PUBLISHED"){
+  if(x.kind==="retire")return "退役执行尚未接通，不会自动删除或下架";
+  if(x.reviewed_by!==actor)return "等待原审核人继续";
+  if(["edit","excel","create"].includes(x.kind))return caps.review?"检查资料并准备生效":"等待授权审核人";
+  return caps.release?"确认是否生效":"等待发布权限";
+ }
+ if(x.status==="VERIFIED_PACKAGE_NOT_PUBLISHED")return caps.release&&x.reviewed_by===actor?"确认资料生效":"等待授权审核人发布";
+ if(x.status==="RELEASE_REQUESTED")return "等待系统完成发布，勿重复提交";
+ if(x.status==="RELEASE_BLOCKED"||x.status==="RELEASE_RECONCILIATION_REQUIRED")return "需要核对发布记录，暂勿重试";
+ return "";
+}
+const finalStates=new Set(["RAW_REVISION_ACTIVE","SALE_ACTIVE","REJECTED","IDEMPOTENT_NOOP"]);
+let draftView="active",cachedDrafts=[];
 async function drafts(){
- const d=await call("/drafts");$("drafts").replaceChildren();
- for(const x of d.items){const box=el("div");box.className="catalog-entry";box.append(el("strong",(statusLabels[x.status]||x.status)+" · "+(kindLabels[x.kind]||x.kind)+" · "+(x.record_id||x.id)),el("p","提交者："+x.created_by+" · "+x.created_at),el("p",x.reason));
+ const d=await call("/drafts");cachedDrafts=d.items||[];renderDrafts();
+}
+function renderDrafts(){
+ const all=cachedDrafts;const filtered=all.filter(x=>draftView==="history"?finalStates.has(x.status):!finalStates.has(x.status));
+ const own=x=>approvalAction(x).startsWith("审核本次")||approvalAction(x).startsWith("检查资料")||approvalAction(x).startsWith("确认");
+ filtered.sort((a,b)=>Number(own(b))-Number(own(a)));
+ $("drafts").replaceChildren();$("draftSummary").textContent="进行中 "+all.filter(x=>!finalStates.has(x.status)).length+" 项 · 历史 "+all.filter(x=>finalStates.has(x.status)).length+" 项";
+ for(const x of filtered){const box=el("div");box.className="catalog-entry";const subject=x.kind==="sale"?Object.keys(x.fields||{}).length+" 款商品":x.fields?.["商品名称"]||x.fields?.["套餐名称"]||x.fields?.["半成品名称"]||kindLabels[x.kind]||"资料变更";
+ box.append(el("strong",subject+" · "+(statusLabels[x.status]||x.status)),el("p",x.reason));
+ const action=approvalAction(x);if(action)box.append(el("p","下一步："+action,"small"));
+ const meta=el("details");meta.append(el("summary","记录详情"),el("p","编号："+(x.record_id||x.id)),el("p","提交者："+x.created_by+" · "+x.created_at));box.append(meta);
  if(x.preview?.changes?.cell_review){const detail=el("details");detail.append(el("summary","查看完整逐格差异"));renderCellReview(detail,x.preview.changes.cell_review);box.append(detail);}
  if(x.fields)for(const [k,v] of Object.entries(x.fields)){const fact=x.sale_facts?.[k];box.append(el("p",fact?k+" · "+fact.name+" · "+(fact.price_cents===null?"无有效价格":"¥"+(fact.price_cents/100).toFixed(2))+" · "+(v==="LIST"?"上架":"下架"):k+"："+v));}
  if(x.status==="PENDING_REVIEW"&&caps.review&&x.created_by!==actor&&(x.kind!=="sale"||caps.sale)){let reason=el("textarea");reason.placeholder="审核理由（至少8字）";reason.maxLength=500;box.append(reason);
  for(const decision of ["approve","reject"]){let b=el("button",decision==="approve"?"审核通过（不发布）":"拒绝");b.type="button";b.onclick=run(async()=>{if(reason.value.trim().length<8)throw Error("请填写审核理由。");await call("/drafts/"+x.id+"/review","POST",{decision,reason:reason.value});say("审核已记录；未发布。");await drafts();});box.append(b);}}
  if(x.status==="REVIEWED_NOT_PUBLISHED"&&caps.review&&x.reviewed_by===actor&&["edit","excel","create"].includes(x.kind)){let b=el("button","生成待发布规范包");b.type="button";b.onclick=run(async()=>{await call("/drafts/"+x.id+"/prepare","POST",{});say("候选包已校验，尚未发布。");await drafts();});box.append(b);}
  if(caps.release&&x.reviewed_by===actor&&(x.status==="VERIFIED_PACKAGE_NOT_PUBLISHED"||(["rollback","sale"].includes(x.kind)&&x.status==="REVIEWED_NOT_PUBLISHED"))){let b=el("button",x.kind==="sale"?"确认发布至POS与顾客酒单":"申请资料生效（不自动上架）");b.type="button";b.onclick=run(async()=>{if(!confirm(x.kind==="sale"?"确认更新正式门店可售商品及顾客酒单？":"提交受控资料发布申请？销售版本暂不改变。"))return;await call("/drafts/"+x.id+"/release-request","POST",{});say("发布申请已登记，等待受控签名执行。");await drafts();});box.append(b);}
- if(x.package){box.append(el("p","候选包SHA："+x.package.archive_sha256));if(x.package.computed_changes?.length){const detail=el("details");detail.append(el("summary","重算结果："+x.package.computed_changes.length+"处"));renderCellReview(detail,{total:x.package.computed_changes.length,cells:x.package.computed_changes});box.append(detail);}}
+ if(x.package){meta.append(el("p","资料包版本："+x.package.archive_sha256));if(x.package.computed_changes?.length){const detail=el("details");detail.append(el("summary","重算结果："+x.package.computed_changes.length+"处"));renderCellReview(detail,{total:x.package.computed_changes.length,cells:x.package.computed_changes});box.append(detail);}}
  $("drafts").append(box);}
- if(!d.items.length)$("drafts").append(el("p","暂无草稿。"));
+ if(!filtered.length)$("drafts").append(el("p",draftView==="history"?"暂无已完成记录。":"目前没有进行中的变更。"));
 }
-let priorDomain=$("domain").value,priorKind=$("kind").value;
+for(const button of document.querySelectorAll("[data-draft-view]"))button.onclick=()=>{draftView=button.dataset.draftView;for(const b of document.querySelectorAll("[data-draft-view]"))b.setAttribute("aria-pressed",String(b===button));renderDrafts();};
+let priorDomain=$("domain").value,priorKind=$("kind").value,searchDelay=null,searchComposing=false;
+function queueProductSearch(){clearTimeout(searchDelay);if(!active||pending||hasUnsaved()||searchComposing)return;searchDelay=setTimeout(()=>{if(!hasUnsaved()&&!pending){offset=0;run(records)();}},280);}
+$("search").addEventListener("compositionstart",()=>{searchComposing=true;clearTimeout(searchDelay);});$("search").addEventListener("compositionend",()=>{searchComposing=false;queueProductSearch();});$("search").addEventListener("input",queueProductSearch);
 $("refresh").onclick=run(refresh);$("domain").onchange=run(async()=>{if(!allowDiscard()){$("domain").value=priorDomain;return;}priorDomain=$("domain").value;offset=0;$("kind").value="edit";await records();});
-$("searchBtn").onclick=run(async()=>{if(!allowDiscard())return;offset=0;await records();});$("search").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("searchBtn").click();}};$("prev").onclick=run(async()=>{if(!allowDiscard())return;offset=Math.max(0,offset-100);await records();});$("next").onclick=run(async()=>{if(!allowDiscard())return;offset+=100;await records();});
+$("searchBtn").onclick=run(async()=>{clearTimeout(searchDelay);if(!allowDiscard())return;offset=0;await records();});$("search").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("searchBtn").click();}};$("prev").onclick=run(async()=>{if(!allowDiscard())return;offset=Math.max(0,offset-100);await records();});$("next").onclick=run(async()=>{if(!allowDiscard())return;offset+=100;await records();});
 $("newBtn").onclick=()=>{if(!allowDiscard())return;selected=null;$("reason").value="";$("kind").value="create";priorKind="create";renderEdit();setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});};$("kind").onfocus=()=>{priorKind=$("kind").value;};$("kind").onchange=()=>{if(!allowDiscard()){$("kind").value=priorKind;return;}$("reason").value="";priorKind=$("kind").value;renderEdit();};$("edit").onsubmit=run(draft);
 window.addEventListener("beforeunload",e=>{if(pending||hasUnsaved()||hasUnsavedSale()){e.preventDefault();e.returnValue="";}});
 $("preview").onclick=run(preview);$("file").onchange=()=>{excel=null;$("submitExcel").disabled=true;$("diff").replaceChildren();};
