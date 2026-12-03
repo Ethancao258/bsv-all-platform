@@ -58,6 +58,8 @@ class Draft(BaseModel):
     record_id: str = ""
     fields: dict[str, str] = Field(default_factory=dict)
     reason: str = Field(min_length=8, max_length=500)
+    request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    expected_actor: str | None = Field(default=None,max_length=80)
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -115,7 +117,7 @@ def rows_for(path):
 
 def visible_record(row, prefix, confidential=False):
     allowed=registered_fields(prefix,confidential)
-    return {"id": row["id"], "name": row["name"] if prefix in "CPMK" else row["id"],
+    return {"id": row["id"], "name": str(row.get("name") or row["id"]),
             "fields": {k:v for k,v in row["fields"].items() if k in SAFE_FIELDS and k in allowed}}
 
 def check_draft(body, rows, active):
@@ -220,16 +222,75 @@ def save_json(path, value):
             out.flush()
             os.fsync(out.fileno())
         os.replace(temp, path)
+        parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
     finally:
         if os.path.exists(temp):
             os.unlink(temp)
 
-def new_draft(root, entity, actor, payload):
-    key = uuid.uuid4().hex
+def new_draft(root, entity, actor, payload, *, key=None):
+    key = key or uuid.uuid4().hex
     data = {"id": key, "legal_entity": entity, "created_by": actor, "created_at": now(),
             "status": "PENDING_REVIEW", **payload}
     save_json(root / (key+".json"), data)
     return data
+
+def request_key(entity, actor, request_id):
+    if not DRAFT_ID.fullmatch(request_id):fail("REQUEST_INVALID","提交编号格式无效。",422)
+    return hashlib.sha256(json.dumps([entity, actor, request_id], separators=(",", ":")).encode()).hexdigest()[:32]
+
+def request_receipt(root, entity, actor, request_id, *, abandon=False):
+    """Serialize lookup/cancellation with creation; a late POST cannot resurrect an abandoned request."""
+    key=request_key(entity,actor,request_id)
+    fd=os.open(root/".create.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"r+") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        file=root/(key+".json")
+        tombstone=root/(key+".abandoned")
+        if file.is_symlink() or tombstone.is_symlink():fail("REQUEST_CONFLICT","提交记录异常。")
+        if file.exists():
+            data=json.loads(file.read_text(encoding="utf-8"))
+            if (data.get("legal_entity"),data.get("created_by"),data.get("request_id"))!=(entity,actor,request_id):
+                fail("REQUEST_CONFLICT","提交记录不一致。")
+            return {"status":"RECORDED","draft_id":key}
+        if tombstone.exists():return {"status":"ABANDONED"}
+        if abandon:
+            save_json(tombstone,{"request_id":request_id,"legal_entity":entity,"created_by":actor,"created_at":now()})
+            return {"status":"ABANDONED"}
+        return {"status":"NOT_FOUND"}
+
+def create_idempotent_draft(root, entity, actor, body, build):
+    """Reserve one durable draft for a request, including retries after a lost response.
+    Use the existing private draft authority, never an additional database.
+    Authorization must have been rechecked by the caller before receipt lookup.
+    """
+    request_id = body.request_id
+    if not request_id:
+        return new_draft(root, entity, actor, build())
+    canonical = json.dumps(body.model_dump(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    key = request_key(entity,actor,request_id)
+    fd = os.open(root / ".create.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        file = root / (key + ".json")
+        if file.is_symlink():
+            fail("REQUEST_CONFLICT", "请求记录异常，请联系总部。")
+        if file.exists():
+            data = json.loads(file.read_text(encoding="utf-8"))
+            if (data.get("legal_entity") != entity or data.get("created_by") != actor
+                    or data.get("request_id") != request_id or data.get("request_fingerprint") != fingerprint):
+                fail("REQUEST_CONFLICT", "此提交编号已用于不同内容，请核对审批记录。")
+            return data
+        tombstone=root/(key+".abandoned")
+        if tombstone.is_symlink():fail("REQUEST_CONFLICT","提交记录异常。")
+        if tombstone.exists():fail("REQUEST_ABANDONED","此提交已安全取消，请重新填写并提交。",409)
+        payload = build()
+        payload.update(request_id=request_id, request_fingerprint=fingerprint)
+        return new_draft(root, entity, actor, payload, key=key)
 
 def list_drafts(root, entity):
     output = []
@@ -241,7 +302,7 @@ def list_drafts(root, entity):
             receipt=root/(file.stem+".release.json")
             if receipt.is_file() and not receipt.is_symlink():
                 result=json.loads(receipt.read_text(encoding="utf-8"))
-                if result.get("draft_id")==data["id"] and result.get("status") in {"RAW_REVISION_ACTIVE","SALE_ACTIVE","RELEASE_BLOCKED","RELEASE_RECONCILIATION_REQUIRED"}:
+                if result.get("draft_id")==data["id"] and result.get("status") in {"RAW_REVISION_ACTIVE","SALE_ACTIVE","RELEASE_BLOCKED","RELEASE_RECONCILIATION_REQUIRED","KNOWLEDGE_ACTIVE"}:
                     data["release_result"]=result
                     data["status"]=result["status"]
             output.append(data)
@@ -260,6 +321,8 @@ def review_draft(root, key, entity, actor, body, active):
         data = json.loads(file.read_text(encoding="utf-8"))
         if data.get("legal_entity") != entity:
             fail("NOT_FOUND", "未找到草稿。", 404)
+        if data.get("kind","").startswith("knowledge_"):
+            fail("KNOWLEDGE_ROUTE_REQUIRED","请在制作知识审批中处理。",403)
         if data["created_by"] == actor:
             fail("SEPARATION_OF_DUTIES", "不得审核本人提交的草稿。", 403)
         if data["status"] != "PENDING_REVIEW":
@@ -332,7 +395,9 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         data = next(v for k,v in rows_for(path).items() if k.startswith(domain+"_"))
         q = q.casefold()
         data = [visible_record(x,domain,confidential) for x in data]
-        data = [x for x in data if q in x["id"].casefold() or q in x["name"].casefold()]
+        search_fields = ("英文名称", "销售系列", "L1", "L2", "L3", "L4", "风味标签", "展示风味说明", "门店ID")
+        data = [x for x in data if any(q in str(value or "").casefold() for value in
+                (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
 
     @app.post("/api/v1/hq/catalog/preview", include_in_schema=False)
@@ -428,23 +493,40 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             if exc.status != 403:
                 raise
             entity,_ = actor(request,"review")
-        return {"items":list_drafts(private_root(),entity)[:100]}
+        return {"items":[x for x in list_drafts(private_root(),entity) if not x["kind"].startswith("knowledge_")][:100]}
+
+    @app.get("/api/v1/hq/catalog/requests/{request_id}", include_in_schema=False)
+    def get_request_receipt(request: Request,request_id: str,expected_actor: str):
+        entity,tr=actor(request,"draft")
+        if expected_actor!=tr:fail("ACTOR_CHANGED","请使用原提交账号核对。",403)
+        return request_receipt(private_root(),entity,tr,request_id)
+
+    @app.post("/api/v1/hq/catalog/requests/{request_id}/abandon", include_in_schema=False)
+    def abandon_request_receipt(request: Request,request_id: str,expected_actor: str):
+        entity,tr=actor(request,"draft")
+        if expected_actor!=tr:fail("ACTOR_CHANGED","请使用原提交账号核对。",403)
+        return request_receipt(private_root(),entity,tr,request_id,abandon=True)
 
     @app.post("/api/v1/hq/catalog/drafts", include_in_schema=False)
     def create(request: Request, body: Draft):
         entity,tr = actor(request,"draft")
-        path,digest = active_source()
-        rows=rows_for(path);check_draft(body,rows,digest)
-        root=private_root();payload=body.model_dump()
+        if body.expected_actor is not None and body.expected_actor!=tr:fail("ACTOR_CHANGED","提交账号已切换，请恢复原账号。",403)
         if body.kind=="sale":
             require_sale_action(request,entity)
-            from bsv_hq_live_sale import facts
-            current=facts(rows);payload["sale_facts"]={k:current[k] for k in body.fields}
-        if body.kind=="create":
-            from bsv_hq_ids import allocate
-            try:payload["record_id"]=allocate(root,body.domain,tr,{row["id"] for group in rows.values() for row in group})[0]
-            except ValueError:fail("ID_HISTORY_REQUIRED","永久ID历史尚未核验或号段耗尽。",409)
-        return new_draft(root,entity,tr,payload)
+        root=private_root()
+        def build():
+            path,digest = active_source()
+            rows=rows_for(path);check_draft(body,rows,digest)
+            payload=body.model_dump(exclude_none=True,exclude={"expected_actor"})
+            if body.kind=="sale":
+                from bsv_hq_live_sale import facts
+                current=facts(rows);payload["sale_facts"]={k:current[k] for k in body.fields}
+            if body.kind=="create":
+                from bsv_hq_ids import allocate
+                try:payload["record_id"]=allocate(root,body.domain,tr,{row["id"] for group in rows.values() for row in group})[0]
+                except ValueError:fail("ID_HISTORY_REQUIRED","永久ID历史尚未核验或号段耗尽。",409)
+            return payload
+        return create_idempotent_draft(root,entity,tr,body,build)
 
     @app.post("/api/v1/hq/catalog/drafts/{key}/review", include_in_schema=False)
     def review(request: Request, key: str, body: Review):
@@ -514,6 +596,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             d=json.loads(file.read_text(encoding="utf-8"))
             if d.get("legal_entity")!=entity:fail("NOT_FOUND","未找到草稿。",404)
             if d.get("reviewed_by")!=tr or tr==d["created_by"]:fail("REVIEWER_REQUIRED","须由独立审核人申请发布。",403)
+            if d.get("kind","").startswith("knowledge_"):fail("KNOWLEDGE_ROUTE_REQUIRED","请在制作知识审批中处理。",403)
             if d["status"]=="RELEASE_REQUESTED":return d
             if d["kind"]=="sale":require_sale_action(request,entity)
             expected="REVIEWED_NOT_PUBLISHED" if d["kind"] in {"rollback","sale"} else "VERIFIED_PACKAGE_NOT_PUBLISHED"

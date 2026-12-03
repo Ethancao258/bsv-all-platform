@@ -445,6 +445,62 @@ class CatalogPostgres17Tests(unittest.TestCase):
             conn.execute("DROP SCHEMA IF EXISTS live_other_domain CASCADE")
             conn.commit();conn.close()
 
+    def test_zzz_recovered_knowledge_real_pg17(self):
+        from datetime import datetime,timedelta,timezone
+        from uuid import UUID
+        from knowledge_core import Access,KnowledgeError
+        from knowledge_live_backend import Host,KnowledgeBackend
+        from knowledge_migration import migrate_knowledge
+        import pg_adapter as pg
+        conn=importer._connect()
+        try:
+            conn.execute((ROOT/"platform/lighthouse/bsv1/catalog/live_migrations/0001_sale_release.sql").read_text(),prepare=False)
+            conn.commit()
+            self.assertEqual([x["status"] for x in migrate_knowledge(conn)],["PENDING","PENDING"])
+            self.assertEqual([x["status"] for x in migrate_knowledge(conn,apply=True)],["APPLIED","APPLIED"])
+            self.assertEqual([x["status"] for x in migrate_knowledge(conn,apply=True)],["ALREADY_APPLIED","ALREADY_APPLIED"])
+            scope={"legal_entity_id":"TEST","stores":["BSVM","BSVT"],"units":["ml"]}
+            with conn.transaction(),conn.cursor() as cur:
+                cur.execute("UPDATE catalog.material SET review_status='已批准',spec_unit='ml' WHERE material_id='M000001' AND _source_sha256=%s",(SHA,))
+                cur.execute("UPDATE catalog.semifinished SET content_review_status='已批准',package_unit='ml' WHERE semifinished_id='P000003' AND _source_sha256=%s",(SHA,))
+                cur.execute("INSERT INTO core.store(store_id,store_name_zh,ingest_status,_source_sha256,_excel_row,_source_sheet) VALUES('BSVT','合成通州测试店','IMPORTED_RAW',%s,2,'T')",(SHA,))
+                doc={"alternative_enabled":True,"methods":{"standard":{"inputs":[{"item_type":"M","item_id":"M000001","role":"ingredient","amount":"45","unit":"ml"}],"steps":[{"text":"摇匀","duration_sec":12}]},"premix":{"inputs":[{"item_type":"P","item_id":"P000003","role":"ingredient","amount":"30","unit":"ml"}],"steps":[{"text":"核对瓶签后出品"}]}}}
+                key="1"*32;version=str(UUID(key))
+                d={"id":key,"kind":"knowledge_recipe","status":"RELEASE_REQUESTED","legal_entity":"TEST","record_id":"C000001","created_by":"TRA0001","reviewed_by":"TRA0002","review_reason":"合成测试审批","baseline_sha256":SHA,"knowledge":{"base_revision":"ABSENT"},"document":doc}
+                host=Host(scope,d);_,dep=host.current_hashes(cur,"TEST","C000001",doc);d["dependency_sha256"]=dep
+                author=Access("TRA0001","TEST",frozenset(),frozenset({"knowledge.recipe.draft"}))
+                reviewer=Access("TRA0002","TEST",frozenset(scope["stores"]),frozenset({"knowledge.recipe.review","knowledge.location.verify","knowledge.premix.verify"}))
+                args=dict(author=author,reviewer=reviewer,entity="TEST",product="C000001",document=doc,revision_id=version,expected_head=None,source_sha=SHA,dependency_sha=dep,approval_ref=key,host=host)
+                self.assertFalse(pg.publish_recipe(cur,**args)["replayed"])
+                self.assertTrue(pg.publish_recipe(cur,**args)["replayed"])
+                location_key="2"*32;loc=[{"path":["本店吧台","一层"]}]
+                host.approval={**d,"id":location_key,"kind":"knowledge_location","knowledge":{"store_id":"BSVM","item_id":"M000001"},"item_type":"M","locations":loc,"physical_evidence":"合成测试现场核验"}
+                pg.publish_location(cur,verifier=reviewer,entity="TEST",store="BSVM",item_type="M",item_id="M000001",locations=loc,revision_id=str(UUID(location_key)),expected_head=None,evidence_ref=location_key,host=host)
+                expiry=datetime.now(timezone.utc)+timedelta(hours=1);premix_key="3"*32
+                host.approval={**d,"id":premix_key,"kind":"knowledge_premix","physical_evidence":"合成批次瓶签及存储核验","knowledge":{"premix_confirmation":{"enabled":True,"batches":[{"item_id":"P000003","batch":"TEST-BATCH","label":"TEST-V1","expires_at":expiry.isoformat(),"storage_checked":True}]}}}
+                pg.confirm_premix(cur,verifier=reviewer,entity="TEST",store="BSVM",product="C000001",revision_id=version,enabled=True,valid_until=expiry,evidence_ref=premix_key,host=host)
+                self.assertEqual(cur.execute("SELECT count(*) FROM audit.knowledge_activation_event").fetchone()[0],3)
+            backend=KnowledgeBackend(scope_loader=lambda:scope,repo_factory=lambda:PostgresCatalogReadRepository(dsn=os.environ["BSV_DB_URL"]))
+            one=backend.detail("TEST","BSVM","C000001",actor="TRA0003")
+            two=backend.detail("TEST","BSVT","C000001",actor="TRA0003")
+            self.assertEqual(one["recipe_revision_id"],version)
+            self.assertEqual(one["methods"]["standard"]["step_metadata"][0]["duration_sec"],12)
+            self.assertEqual(one["methods"]["standard"]["inputs"][0]["location"]["area"],"本店吧台 · 一层")
+            self.assertIsNone(two["methods"]["standard"]["inputs"][0]["location"])
+            self.assertIsNotNone(one["methods"]["premix"])
+            self.assertIsNone(two["methods"]["premix"])
+            with self.assertRaises(KnowledgeError):backend.detail("TEST","UNKNOWN","C000001",actor="TRA0003")
+            self.assertEqual(backend.manager_detail("TEST","C000001")["readiness_tokens"]["BSVM"],premix_key)
+            with backend.read() as (cur,host):
+                self.assertEqual(host.active(cur),SHA)
+                with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                    with cur.connection.transaction():cur.execute("SELECT purchase_price_raw FROM catalog.material")
+            with conn.transaction(),conn.cursor() as cur:
+                cur.execute("UPDATE catalog.material SET spec_unit='L' WHERE material_id='M000001' AND _source_sha256=%s",(SHA,))
+            with self.assertRaises(KnowledgeError):backend.detail("TEST","BSVM","C000001",actor="TRA0003")
+        finally:
+            conn.close()
+
     @classmethod
     def tearDownClass(cls):
         if hasattr(cls, "http_server"):

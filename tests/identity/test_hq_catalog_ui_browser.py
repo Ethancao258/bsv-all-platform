@@ -1,0 +1,110 @@
+"""Exercise the existing catalog UI using synthetic transport fixtures only.
+No host changes, no alternate application, no production data.
+"""
+import json
+from pathlib import Path
+import pytest
+from playwright.sync_api import sync_playwright, expect
+ROOT=Path(__file__).resolve().parents[2]
+WEB=ROOT/"apps/hq-console/identity"
+SHA="a"*64
+@pytest.mark.parametrize("width",[390,1280])
+def test_catalog_operator_workflow(width):
+    submitted=[]
+    sale_available=False
+    lost_first=True
+    product={"id":"C000001","name":"测试成品","fields":{"商品名称":"测试成品","英文名称":"Fixture","配方文字":"原标准","标注售价":"100"}}
+    store={"id":"T000001","name":"测试店","fields":{"门店ID":"BSVT"}}
+    quote={"id":"Q000001","name":"测试报价","fields":{"报价名称":"测试报价","门店ID":"BSVS","商品ID":"C000001","核准售价":"100","币种":"CNY"}}
+    def route(req):
+        nonlocal lost_first
+        from urllib.parse import urlsplit,parse_qs
+        url=urlsplit(req.request.url);path=url.path
+        def respond(value,status=200):
+            req.fulfill(status=status,content_type="application/json",body=json.dumps(value,ensure_ascii=False))
+        assets={"/hq/catalog":"catalog.html","/hq-assets/catalog.js":"catalog.js","/hq-assets/catalog.css":"catalog.css","/hq-assets/knowledge-manager.js":"knowledge-manager.js"}
+        if path in assets:
+            file=WEB/assets[path]
+            req.fulfill(status=200,content_type={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8"}[file.suffix],body=file.read_text());return
+        if path=="/assets/style.css":
+            file=ROOT/"apps/staff-center/identity/assets/style.css"
+            req.fulfill(status=200,content_type="text/css; charset=utf-8",body=file.read_text());return
+        if path.endswith("/status"):return respond({"actor":"TR-FIXTURE","active_sha256":SHA,"activation":"PRODUCTION","counts":{"C":1,"T":1,"Q":1},"capabilities":{"draft":True,"review":True,"release":True,"sale":True}})
+        if path.endswith("/records"):
+            domain=parse_qs(url.query).get("domain",["C"])[0]
+            items={"C":[product],"T":[store],"Q":[quote]}.get(domain,[])
+            return respond({"active_sha256":SHA,"items":items,"total":len(items),"editable_fields":list(items[0]["fields"]) if items and domain!="T" else []})
+        if path.endswith("/sales"):
+            if not sale_available:return respond({"detail":{"message":"测试销售错误"}},503)
+            return respond({"raw_sha256":SHA,"sale_release_id":"fixture","pending_release_id":None,"items":[{"id":"C000001","name":"测试成品","price_cents":10000,"listed":False,"changed":False}]})
+        if path.endswith("/drafts"):
+            if req.request.method=="POST":
+                payload=req.request.post_data_json
+                if lost_first:
+                    lost_first=False
+                    submitted.append(payload)
+                    return req.abort("failed")
+                if submitted and payload.get("request_id")==submitted[-1].get("request_id"):
+                    assert payload==submitted[-1]
+                else:
+                    submitted.append(payload)
+                return respond({"id":"test-draft-"+str(len(submitted))})
+            return respond({"items":[]})
+        return req.fulfill(status=404,body="")
+    with sync_playwright() as p:
+        browser=p.chromium.launch(headless=True)
+        page=browser.new_page(viewport={"width":width,"height":900})
+        errors=[]
+        page.on("pageerror",lambda e:errors.append(str(e)))
+        page.on("dialog",lambda d:d.accept())
+        page.route("https://bsv-ux.test/**",route)
+        page.goto("https://bsv-ux.test/hq/catalog")
+        expect(page.locator("#records")).to_contain_text("测试成品")
+        expect(page.locator("#saleState")).to_contain_text("测试销售错误")
+        page.locator("#records button").click()
+        expect(page.locator("#editTitle")).to_have_text("测试成品")
+        page.get_by_role("button",name="制作标准",exact=True).click()
+        page.locator('[data-field="配方文字"]').fill("")
+        page.locator("#reason").fill("本次测试修改制作标准")
+        page.locator("#submitEdit").click()
+        expect(page.locator('[data-field="配方文字"]')).to_have_attribute("aria-invalid","true")
+        expect(page.locator("#fieldFeedback")).to_contain_text("不能清空")
+        assert not submitted
+        page.locator('[data-field="配方文字"]').fill("更新标准")
+        page.locator("#submitEdit").click()
+        page.locator("#editReviewConfirm").click()
+        expect(page.locator("#recoveryTitle")).to_have_text("需要确认本次提交结果")
+        assert len(submitted)==1
+        page.get_by_role("button",name="核对并继续").click()
+        expect(page.locator("#notice")).to_contain_text("test-draft-1")
+        assert len(submitted)==1
+        assert submitted[-1]["fields"]=={"配方文字":"更新标准"}
+        page.get_by_role("button",name="商品与套餐",exact=True).click()
+        page.locator("#domain").select_option("Q")
+        expect(page.locator("#records")).to_contain_text("测试报价")
+        page.locator("#records button").click()
+        # Choose a real T-row store code rather than its permanent T record ID.
+        page.get_by_role("button",name="销售与供应",exact=True).click()
+        ref=page.locator(".catalog-ref").filter(has=page.locator('select option[value="T"]'))
+        ref.get_by_role("button",name="查找").click()
+        ref.get_by_role("button",name="测试店 · BSVT").click()
+        expect(page.locator('[data-field="门店ID"]')).to_have_value("BSVT")
+        page.locator("#reason").fill("本次测试调整门店报价")
+        page.locator("#submitEdit").click()
+        page.locator("#editReviewConfirm").click()
+        expect(page.locator("#notice")).to_contain_text("test-draft-2")
+        assert submitted[-1]["fields"]=={"门店ID":"BSVT"}
+        sale_available=True
+        page.get_by_role("button",name="上下架",exact=True).click()
+        page.locator("#saleRefresh").click()
+        expect(page.locator("#saleRows")).to_contain_text("测试成品")
+        page.locator("#saleRows").get_by_role("button",name="上架",exact=True).click()
+        expect(page.locator("#saleSelection")).to_contain_text("上架 · 测试成品")
+        page.locator("#saleReason").fill("本次测试申请商品上架")
+        page.locator("#saleSubmit").click()
+        expect(page.locator("#notice")).to_contain_text("test-draft-3")
+        assert submitted[-1]["fields"]=={"C000001":"LIST"}
+        assert submitted[-1]["baseline_sha256"]==SHA
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+        assert not errors
+        browser.close()

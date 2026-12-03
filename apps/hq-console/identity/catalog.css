@@ -1,1 +1,93 @@
 .catalog-main{max-width:1240px;margin:auto;padding:20px}.catalog-title,.catalog-toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;justify-content:space-between}.catalog-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:12px 0}.catalog-counts div{border:1px solid #b8b6b1;border-radius:8px;padding:12px}.catalog-counts strong{display:block;font-size:1.5rem}.catalog-work{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}.catalog-record{display:block;width:100%;text-align:left;margin:6px 0;overflow-wrap:anywhere}.catalog-work form{border:1px solid #b8b6b1;padding:12px;border-radius:8px}.catalog-main label{display:block;margin:8px 0}.catalog-main input,.catalog-main textarea,.catalog-main select{max-width:100%;box-sizing:border-box}.catalog-main #source,.catalog-main #diff,.catalog-main #drafts{overflow-wrap:anywhere}.catalog-main #records{max-height:520px;overflow:auto}.catalog-main .catalog-entry{border-bottom:1px solid #b8b6b1;padding:12px 0}.catalog-main .error{color:#ae3429}.catalog-main .catalog-toolbar button{white-space:normal}@media(max-width:760px){.catalog-work{grid-template-columns:1fr}.catalog-main{padding:10px}.catalog-toolbar>*{flex:1 1 130px}}
+/* P0 operational workspace: existing identity theme, no external dependencies. */
+.catalog-main [hidden]{display:none!important}
+.catalog-main{--catalog-border:#c7c5bf;--catalog-subtle:#f5f4f0;--catalog-ink:#272520;max-width:1320px;min-width:0}
+.catalog-main .catalog-title{align-items:center}
+.catalog-main .catalog-title h1{margin:4px 0 6px;font-size:clamp(1.5rem,3vw,2.1rem)}
+.catalog-main .catalog-title p{margin:3px 0}
+.catalog-main #notice{padding:10px 12px;border-left:3px solid #77736a;overflow-wrap:anywhere}
+.catalog-main #notice.error{border-left-color:#a52b26;color:#a52b26}
+.catalog-main .catalog-nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.catalog-main .catalog-nav button{flex:1 1 118px;background:transparent;color:inherit;border:1px solid var(--catalog-border);border-radius:8px;min-height:44px}
+.catalog-main .catalog-nav button[aria-current=page]{background:#292824;color:#fff;border-color:#292824}
+.catalog-main button,.catalog-main input,.catalog-main select{min-height:44px}
+.catalog-main button:focus-visible,.catalog-main input:focus-visible,.catalog-main textarea:focus-visible,.catalog-main select:focus-visible,.catalog-main summary:focus-visible{outline:3px solid #806c35;outline-offset:2px}
+.catalog-main .catalog-toolbar{justify-content:flex-start;align-items:flex-end}
+.catalog-main .catalog-grow{flex:1 1 220px;min-width:0}
+.catalog-main .catalog-toolbar label{margin:0}
+.catalog-main .catalog-toolbar label input,.catalog-main .catalog-toolbar label select{width:100%}
+.catalog-main .catalog-work{grid-template-columns:minmax(220px,.75fr) minmax(0,1.5fr);margin-top:16px;align-items:start}
+.catalog-main .catalog-list{min-width:0}
+.catalog-main #records,.catalog-main #saleRows{max-height:65vh;overflow:auto;padding:2px;overscroll-behavior:contain}
+.catalog-main .catalog-record{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:11px 13px;border:1px solid var(--catalog-border);background:transparent;color:inherit;border-radius:8px;min-height:58px}
+.catalog-main .catalog-record[aria-pressed=true]{border:2px solid #806c35;padding:10px 12px}
+.catalog-main .catalog-record small{font-size:.82rem;opacity:.85}
+.catalog-main #edit{padding:16px;min-width:0}
+.catalog-main #editTitle{margin:0 0 8px;overflow-wrap:anywhere}
+.catalog-main .catalog-field-group{border:0;border-top:1px solid var(--catalog-border);margin:18px 0 0;padding:12px 0 0;min-width:0}
+.catalog-main .catalog-field-group legend{font-weight:700;padding-right:10px}
+.catalog-main .catalog-field-group label{margin:10px 0;overflow-wrap:anywhere}
+.catalog-main .catalog-field-group textarea,.catalog-main .catalog-field-group input,.catalog-main .catalog-field-group select{display:block;width:100%;font:inherit;box-sizing:border-box}
+.catalog-main .catalog-field-group textarea{min-height:70px;resize:vertical}
+.catalog-main .catalog-field-group .catalog-read-value{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 10px}
+.catalog-main .catalog-meta{margin-top:14px;overflow-wrap:anywhere}
+.catalog-main summary{cursor:pointer;min-height:44px;display:list-item;padding:10px 0}
+.catalog-main .catalog-ref{border:1px solid var(--catalog-border);padding:10px;border-radius:8px;margin:8px 0}
+.catalog-main .catalog-ref-results{max-height:240px;overflow:auto}
+.catalog-main .catalog-sale-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;border-bottom:1px solid var(--catalog-border);padding:10px 2px}
+.catalog-main .catalog-sale-row p{margin:2px 0;overflow-wrap:anywhere}
+.catalog-main .catalog-sale-row button[aria-pressed=true]{outline:2px solid #806c35;outline-offset:1px}
+.catalog-main #saleSelection{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.catalog-main .catalog-selection{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.catalog-main #editActions,#saleForm{border-top:1px solid var(--catalog-border);padding-top:12px;margin-top:16px}
+.catalog-main #reason,.catalog-main #saleReason{display:block;width:100%;box-sizing:border-box}
+@media(max-width:760px){.catalog-main{padding:10px}.catalog-main .catalog-work{grid-template-columns:minmax(0,1fr)}.catalog-main #records{max-height:36vh}.catalog-main #edit{padding:12px}.catalog-main .catalog-toolbar>*{flex:1 1 100px}.catalog-main .catalog-sale-row{grid-template-columns:1fr 1fr}.catalog-main .catalog-sale-row>div{grid-column:1/-1}.catalog-main #saleRows{max-height:45vh}.catalog-main .catalog-nav{gap:5px}.catalog-main .catalog-nav button{flex-basis:42%}}
+
+/* R2 focused editing and recoverable tasks */
+.catalog-main .catalog-work{grid-template-columns:minmax(220px,.58fr) minmax(0,1.5fr)}
+.catalog-main .catalog-work.is-expanded{grid-template-columns:minmax(0,1fr)}
+.catalog-main .catalog-work.is-expanded .catalog-list{display:none}
+.catalog-main .catalog-editor-head,.catalog-main .catalog-section-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.catalog-main .catalog-editor-head button,.catalog-main .catalog-section-tabs button{margin:0 0 8px;min-height:48px;width:auto}
+.catalog-main .catalog-section-tabs button[aria-pressed=true]{background:#372e24;color:#fff}
+.catalog-main .catalog-field-group textarea{min-height:140px;line-height:1.6}
+.catalog-main .catalog-field-group input,.catalog-main #reason{font-size:16px;min-height:48px}
+.catalog-main .catalog-field-hint{display:block;color:#675e53;font-size:13px;font-weight:400;margin:3px 0}
+.catalog-main #fieldFeedback{color:#a32424;font-weight:600;overflow-wrap:anywhere}
+.catalog-main [aria-invalid=true]{border:2px solid #a32424}
+.catalog-main .catalog-recovery{border:1px solid #c39868;border-radius:10px;background:#fffdf9;padding:14px;margin:12px 0;overflow-wrap:anywhere}
+.catalog-main #recoveryActions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.catalog-main #recoveryActions button{margin:0;width:auto}
+.catalog-main dialog{width:min(680px,calc(100% - 20px));max-height:85dvh;overflow:auto;border:1px solid #b7a487;border-radius:12px;background:#fffdf9;color:#342c25;padding:22px}
+.catalog-main dialog::backdrop{background:rgba(34,32,29,.55)}
+.catalog-main .catalog-review-row{border-bottom:1px solid #ded2bd;padding:10px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.catalog-main .catalog-review-row p{margin:4px 0}
+.catalog-main .catalog-dialog-actions{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:0;background:#fffdf9;padding:8px 0}
+.catalog-main .catalog-dialog-actions button{flex:1;margin:0;width:auto}
+.catalog-main #submitEdit{width:100%;margin:0;min-height:50px}
+@media(max-width:760px){.catalog-main .catalog-work{grid-template-columns:minmax(0,1fr)}.catalog-main .catalog-work:not(.is-editing) #edit{display:none}.catalog-main .catalog-work.is-editing .catalog-list,.catalog-main #productToolbar.mobile-hide{display:none}.catalog-main #expandEdit{display:none!important}.catalog-main .catalog-section-tabs button{flex-basis:44%}.catalog-main .catalog-field-group textarea{min-height:160px}}
+
+/* In-place knowledge editing shares the catalog workspace. */
+.catalog-main .km-launcher>button{width:100%;margin:8px 0;min-height:48px}
+.catalog-main .km-panel{border:1px solid #c8bba5;border-radius:9px;padding:12px;margin:12px 0}
+.catalog-main .km-notice{background:#f5efe3;border-left:3px solid #a06e38;padding:8px 12px;margin-bottom:10px;overflow-wrap:anywhere}
+.catalog-main .km-notice p{margin:4px 0}
+.catalog-main .km-section{border:1px solid #ded2bd;border-radius:8px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.catalog-main .km-item{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.65fr) minmax(0,.65fr) auto;gap:8px;align-items:end;border-bottom:1px solid #ded2bd;padding:8px 0}
+.catalog-main .km-item label{margin:0}
+.catalog-main .km-step{padding:8px 0;border-bottom:1px solid #ded2bd}
+.catalog-main .km-step textarea{min-height:110px;font-size:16px}
+.catalog-main .km-controls,.catalog-main .km-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.catalog-main .km-controls button,.catalog-main .km-actions button{width:auto;margin:0;min-height:48px}
+.catalog-main .km-actions button{flex:1 1 180px}
+.catalog-main .km-picker{display:grid;gap:8px;margin:8px 0}
+.catalog-main .km-picker-results{max-height:270px;overflow:auto;display:grid;gap:6px}
+.catalog-main .km-picker-results button{margin:0;text-align:left}
+.km-dialog{width:min(680px,calc(100% - 20px));max-height:85dvh;overflow:auto;background:#fffdf9;color:#342c25;border:1px solid #b7a487;border-radius:12px;padding:18px;overflow-wrap:anywhere;white-space:pre-wrap}
+.km-dialog::backdrop{background:rgba(34,32,29,.55)}
+.km-dialog .km-controls{display:flex;gap:8px;flex-wrap:wrap}.km-dialog .km-controls button{flex:1;width:auto}.km-error{color:#a32424}
+@media(max-width:760px){.catalog-main .km-item{grid-template-columns:1fr 1fr}.catalog-main .km-item>strong{grid-column:1/-1}.catalog-main .km-item>button{grid-column:1/-1;width:auto}.catalog-main .km-section{padding:10px}}
+
+.catalog-main #drafts .catalog-entry>strong{font-size:17px}.catalog-main #drafts .catalog-entry>p{overflow-wrap:anywhere}.catalog-main #drafts .catalog-entry>details{color:#675e53}.catalog-main #draftSummary{margin-top:12px}
+
+.catalog-main .km-actions{border-top:1px solid #ded2bd;padding-top:10px}.catalog-main .km-controls button{min-height:48px}.catalog-main .km-panel :focus-visible{outline-offset:3px}

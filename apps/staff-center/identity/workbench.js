@@ -117,6 +117,7 @@
    }
  }
  async function load(){
+   $('#knowledge-quick').hidden=true;
    let me;
    try{
      me=await request('/api/v1/identity/me');
@@ -133,6 +134,10 @@
      return;
    }
    const grants=me.grants||[];
+   $('#knowledge-quick').hidden=true;
+   if(grants.some(g=>g.action==='store.knowledge.read'&&g.store_id)){
+     try{const knowledge=await request('/api/v1/knowledge/context');$('#knowledge-quick').hidden=!knowledge.stores?.length;}catch{/* Not connected or not authorized; never show a fake ready entry. */}
+   }
    const stores=[...new Set(grants.map(grant=>grant.store_id).filter(Boolean))];
    const orderStores=stores.filter(store=>['pos.order.read','pos.order.create'].every(action=>
       grants.some(grant=>grant.store_id===store&&grant.action===action)));

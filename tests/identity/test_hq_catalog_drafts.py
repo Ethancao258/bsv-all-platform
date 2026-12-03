@@ -72,3 +72,58 @@ def test_same_bytes_stale_baseline(tmp_path):
     write_fixture(file)
     with pytest.raises(ValueError,match="数据库版本"):
         preview_workbook(file.read_bytes(),file,"0"*64)
+
+
+def test_idempotent_draft_retry_keeps_original_and_rejects_changed_payload(tmp_path):
+    body=draft(request_id="a"*32)
+    calls=[]
+    def build():
+        calls.append(True)
+        return body.model_dump()
+    first=m.create_idempotent_draft(tmp_path,"ENTITY","TRA0001",body,build)
+    second=m.create_idempotent_draft(tmp_path,"ENTITY","TRA0001",body,build)
+    assert first["id"]==second["id"] and calls==[True]
+    assert len(m.list_drafts(tmp_path,"ENTITY"))==1
+    with pytest.raises(HTTPException) as exc:
+        m.create_idempotent_draft(tmp_path,"ENTITY","TRA0001",draft(request_id="a"*32,fields={"商品名称":"不同"}),build)
+    assert exc.value.detail["code"]=="REQUEST_CONFLICT"
+    assert m.create_idempotent_draft(tmp_path,"ENTITY","TRA0002",body,build)["id"]!=first["id"]
+
+def test_idempotent_draft_concurrent_requests(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    body=draft(request_id="b"*32)
+    calls=[]
+    def build():
+        calls.append(True)
+        return body.model_dump()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results=list(pool.map(lambda _:m.create_idempotent_draft(tmp_path,"ENTITY","TRA0001",body,build),range(8)))
+    assert len({r["id"] for r in results})==1 and len(calls)==1
+
+
+def test_request_receipt_cancel_and_late_post(tmp_path):
+    body=draft(request_id="c"*32)
+    build=lambda:body.model_dump()
+    assert m.request_receipt(tmp_path,"ENTITY","TRA0001",body.request_id)=={"status":"NOT_FOUND"}
+    assert m.request_receipt(tmp_path,"ENTITY","TRA0001",body.request_id,abandon=True)=={"status":"ABANDONED"}
+    with pytest.raises(HTTPException) as exc:m.create_idempotent_draft(tmp_path,"ENTITY","TRA0001",body,build)
+    assert exc.value.detail["code"]=="REQUEST_ABANDONED"
+    assert not m.list_drafts(tmp_path,"ENTITY")
+    row=m.create_idempotent_draft(tmp_path,"ENTITY","TRA0002",body,build)
+    assert m.request_receipt(tmp_path,"ENTITY","TRA0002",body.request_id,abandon=True)=={"status":"RECORDED","draft_id":row["id"]}
+    assert len(m.list_drafts(tmp_path,"ENTITY"))==1
+    assert m.request_receipt(tmp_path,"OTHER","TRA0002",body.request_id)=={"status":"NOT_FOUND"}
+
+def test_request_cancel_races_creation(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    body=draft(request_id="d"*32)
+    def create():
+        try:return m.create_idempotent_draft(tmp_path,"ENTITY","TRA0001",body,lambda:body.model_dump())["id"]
+        except HTTPException as exc:
+            assert exc.detail["code"]=="REQUEST_ABANDONED"
+            return None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        created=pool.submit(create)
+        abandoned=pool.submit(m.request_receipt,tmp_path,"ENTITY","TRA0001",body.request_id,abandon=True)
+        result=created.result();receipt=abandoned.result()
+    assert (result is not None and receipt["status"]=="RECORDED" and len(m.list_drafts(tmp_path,"ENTITY"))==1) or (result is None and receipt["status"]=="ABANDONED" and not m.list_drafts(tmp_path,"ENTITY"))
