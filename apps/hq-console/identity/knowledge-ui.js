@@ -4,7 +4,7 @@ const app=document.getElementById("knowledgeApp");if(!app)return;
 const el=(tag,content,cls)=>{const x=document.createElement(tag);if(content!==undefined)x.textContent=content;if(cls)x.className=cls;return x;};
 const btn=(label,action,cls="secondary")=>{const b=el("button",label,cls);b.type="button";b.onclick=action;return b;};
 const heading=(label)=>el("h2",label);
-let stores=[],scope=null,query="",kind="ALL",offset=0,seq=0,searchTimer=null,composing=false,lastDetail=null,lastMethod="standard";
+let stores=[],scope=null,query="",kind="ALL",offset=0,seq=0,searchTimer=null,composing=false,lastDetail=null,lastMethod="standard",trail=[];
 const endpoint="/api/v1/knowledge";
 async function request(path,params={}){let response;try{response=await fetch(endpoint+path+"?"+new URLSearchParams(params),{credentials:"same-origin",cache:"no-store",headers:{Accept:"application/json"}});}catch{throw Object.assign(Error("网络连接中断。"),{status:0});}let body;try{body=await response.json();}catch{throw Object.assign(Error("暂时无法读取资料。"),{status:response.status});}if(!response.ok)throw Object.assign(Error(body.detail?.message||body.error?.message||"暂时无法读取资料。"),{status:response.status});return body;}
 function params(extra={}){return {...scope,...extra,name:undefined};}
@@ -19,7 +19,7 @@ function error(err,retry){detailView.replaceChildren();detailView.hidden=true;if
 function renderContext(){
  context.replaceChildren();const label=el("label","当前门店");const select=el("select");select.id="knowledgeStore";label.htmlFor=select.id;
  for(const [i,s] of stores.entries()){const o=el("option",s.name);o.value=String(i);select.append(o);}select.value=String(stores.indexOf(scope));
- if(stores.length===1){context.append(el("p","当前门店："+scope.name,"knowledge-store"));}else{label.append(select);context.append(label);select.onchange=()=>{scope=stores[Number(select.value)];lastDetail=null;offset=0;detailView.replaceChildren();detailView.hidden=true;buildList();search();};}
+ if(stores.length===1){context.append(el("p","当前门店："+scope.name,"knowledge-store"));}else{label.append(select);context.append(label);select.onchange=()=>{scope=stores[Number(select.value)];lastDetail=null;trail=[];offset=0;detailView.replaceChildren();detailView.hidden=true;buildList();search();};}
 }
 let searchInput,results,previous,next,summary;
 function buildList(){
@@ -36,12 +36,12 @@ function queueSearch(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{que
 async function search(){if(!scope)return;const n=++seq;clearNotice();results.replaceChildren();summary.textContent="正在读取…";previous.disabled=next.disabled=true;
  try{const data=await request("/search",scopeArgs({q:query,kind,offset}));if(n!==seq)return;summary.textContent=data.total?"已找到 "+data.total+" 项":"暂无匹配的已确认资料";for(const item of data.items){const b=btn(item.name,()=>openDetail(item.product_id));b.className="knowledge-result";if(item.english_name||item.category)b.append(el("small",[item.english_name,item.category].filter(Boolean).join(" · ")));results.append(b);}if(!data.items.length){results.append(el("p","试试更短的名称，或切换分类。"));results.append(btn("清除搜索条件",()=>{query="";kind="ALL";offset=0;buildList();search();}));}previous.disabled=offset===0;next.disabled=offset+50>=data.total;
  }catch(e){if(n===seq){summary.textContent="尚未完成查询";error(e,search);}}}
-async function openDetail(id){clearTimeout(searchTimer);const n=++seq;lastDetail=id;lastMethod="standard";listView.hidden=true;detailView.hidden=false;detailView.replaceChildren(btn("返回搜索结果",back),el("p","正在读取已批准制作资料…"));clearNotice();
- try{const data=await request("/detail",scopeArgs({product_id:id}));if(n!==seq)return;renderDetail(data);}catch(e){if(n!==seq)return;error(e,()=>openDetail(id));if(scope){detailView.hidden=false;detailView.append(btn("返回搜索结果",back));}}}
-function back(){seq++;lastDetail=null;clearNotice();buildList();search();searchInput.focus();}
-function renderDetail(data){detailView.hidden=false;listView.hidden=true;detailView.replaceChildren(btn("返回搜索结果",back),el("h2",data.name,"knowledge-name"));if(data.english_name)detailView.append(el("p",data.english_name,"small"));if(data.allergens)detailView.append(el("p","过敏原："+data.allergens,"knowledge-alert"));
+async function openDetail(id){clearTimeout(searchTimer);const n=++seq;lastDetail=id;lastMethod="standard";listView.hidden=true;detailView.hidden=false;detailView.replaceChildren(btn(trail.length?"返回上一级套餐":"返回搜索结果",back),el("p","正在读取已批准制作资料…"));clearNotice();
+ try{const data=await request("/detail",scopeArgs({product_id:id}));if(n!==seq)return;renderDetail(data);}catch(e){if(n!==seq)return;error(e,()=>openDetail(id));if(scope){detailView.hidden=false;detailView.append(btn(trail.length?"返回上一级套餐":"返回搜索结果",back));}}}
+function back(){seq++;if(trail.length){openDetail(trail.pop());return;}lastDetail=null;clearNotice();buildList();search();searchInput.focus();}
+function renderDetail(data){detailView.hidden=false;listView.hidden=true;detailView.replaceChildren(btn(trail.length?"返回上一级套餐":"返回搜索结果",back),el("h2",data.name,"knowledge-name"));if(data.english_name)detailView.append(el("p",data.english_name,"small"));if(data.allergens)detailView.append(el("p","过敏原："+data.allergens,"knowledge-alert"));
  if(data.has_photo){const img=el("img");img.alt=data.name+"出品图";img.loading="lazy";img.className="knowledge-photo";img.src=endpoint+"/photo?"+new URLSearchParams(scopeArgs({product_id:data.product_id}));img.onerror=()=>img.replaceWith(el("p","出品图暂不可读取，请以文字标准为准。","small"));detailView.append(img);}
- if(data.slots?.length){const block=el("section",undefined,"knowledge-block");block.append(heading("套餐组成"));for(const slot of data.slots){block.append(el("h3",slot.name+(slot.quantity?" · "+slot.quantity:"")));for(const choice of slot.choices)block.append(btn(choice.name,()=>openDetail(choice.product_id)));}detailView.append(block);}
+ if(data.slots?.length){const block=el("section",undefined,"knowledge-block");block.append(heading("套餐组成"));for(const slot of data.slots){block.append(el("h3",slot.name+(slot.quantity?" · "+slot.quantity:"")));for(const choice of slot.choices)block.append(btn(choice.name,()=>{trail.push(data.product_id);openDetail(choice.product_id);}));}detailView.append(block);}
  const methodTabs=el("div",undefined,"knowledge-tabs");const methodArea=el("div");detailView.append(methodTabs,methodArea);
  const choices=[["standard","标准做法"]];if(data.alternative_enabled)choices.push(["premix","替代做法"]);
  for(const [key,label] of choices){const b=btn(label,()=>{lastMethod=key;drawMethod();});b.dataset.method=key;methodTabs.append(b);}
@@ -54,6 +54,6 @@ function renderDetail(data){detailView.hidden=false;listView.hidden=true;detailV
  const steps=el("section",undefined,"knowledge-block");steps.append(heading("按顺序制作"));const ol=el("ol",undefined,"knowledge-steps");for(const step of method.steps)ol.append(el("li",step));if(method.steps.length)steps.append(ol);else steps.append(el("p","暂无已确认步骤，请联系负责人，不要凭猜测制作。","knowledge-alert"));if(method.notes)steps.append(el("p",method.notes,"knowledge-alert"));methodArea.append(material,steps);}
  drawMethod();const meta=el("details");meta.append(el("summary","制作资料版本"),el("p","版本："+data.recipe_revision_id));detailView.append(meta);detailView.append(btn("核对最新制作资料",()=>openDetail(data.product_id)));detailView.querySelector("h2").tabIndex=-1;detailView.querySelector("h2").focus({preventScroll:true});window.scrollTo(0,0);
 }
-async function loadContext(){const n=++seq;clearTimeout(searchTimer);scope=null;stores=[];context.replaceChildren();detailView.replaceChildren();detailView.hidden=true;listView.replaceChildren();listView.hidden=true;notice("正在核对账号和门店…");try{const data=await request("/context");if(n!==seq)return;stores=data.stores;if(!stores.length)throw Object.assign(Error("没有已授权门店。"),{status:403});scope=stores[0];offset=0;renderContext();buildList();search();}catch(e){if(n===seq)error(e,loadContext);}}
+async function loadContext(){const n=++seq;clearTimeout(searchTimer);scope=null;stores=[];trail=[];context.replaceChildren();detailView.replaceChildren();detailView.hidden=true;listView.replaceChildren();listView.hidden=true;notice("正在核对账号和门店…");try{const data=await request("/context");if(n!==seq)return;stores=data.stores;if(!stores.length)throw Object.assign(Error("没有已授权门店。"),{status:403});scope=stores[0];offset=0;renderContext();buildList();search();}catch(e){if(n===seq)error(e,loadContext);}}
 window.addEventListener("pageshow",e=>{if(e.persisted)loadContext();});loadContext();
 })();

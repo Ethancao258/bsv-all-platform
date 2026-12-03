@@ -3,9 +3,10 @@ The C integration binds the actual private knowledge implementation to app.state
 No default fake backend, no fallback to POS sessions, no new database.
 """
 from typing import Literal
+from copy import deepcopy
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, StrictBool
 from sqlalchemy import select
 from domains.workforce.identity.models import Grant
 from domains.workforce.identity.core import person_for_subject, has_action
@@ -59,11 +60,11 @@ class Methods(Safe):
     standard: Method
     premix: Method | None = None
 class PremixEvidence(Safe):
-    store_confirmed: bool = False
-    label_valid: bool = False
-    batch_valid: bool = False
-    expiry_valid: bool = False
-    method_approved: bool = False
+    store_confirmed: StrictBool = False
+    label_valid: StrictBool = False
+    batch_valid: StrictBool = False
+    expiry_valid: StrictBool = False
+    method_approved: StrictBool = False
 class Slot(Safe):
     name: str
     quantity: str = ""
@@ -72,7 +73,7 @@ class Detail(Item):
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     recipe_revision_id: str = Field(min_length=1,max_length=120)
     methods: Methods
-    alternative_enabled: bool = False
+    alternative_enabled: StrictBool = False
     premix_evidence: PremixEvidence = Field(default_factory=PremixEvidence)
     slots: list[Slot] = Field(default_factory=list,max_length=100)
     has_photo: bool = False
@@ -80,6 +81,24 @@ class Detail(Item):
 
 def sanitize_detail(raw, legal, store, product_id):
     # Never send arbitrary source fields (costs, suppliers, proof, internal IDs).
+    if not isinstance(raw,dict) or raw.get("approved") is not True:
+        fail("KNOWLEDGE_UNAPPROVED","此商品暂无已确认的制作指引。",404)
+    raw=deepcopy(raw)
+    evidence=raw.get("premix_evidence")
+    usable=(raw.get("alternative_enabled") is True and isinstance(evidence,dict)
+            and all(evidence.get(k) is True for k in ("store_confirmed","label_valid","batch_valid","expiry_valid","method_approved")))
+    methods=raw.get("methods")
+    if isinstance(methods,dict):
+        if not usable:
+            methods["premix"]=None
+            raw["premix_evidence"]={}
+        for method in methods.values():
+            if not isinstance(method,dict):continue
+            for item in method.get("inputs") or []:
+                if not isinstance(item,dict):continue
+                loc=item.get("location")
+                if not isinstance(loc,dict) or loc.get("confirmed") is not True or (loc.get("legal_entity_id"),loc.get("store_id"),loc.get("item_type"),loc.get("item_id"))!=(legal,store,item.get("item_type"),item.get("item_id")):
+                    item["location"]=None
     try:
         data=Detail.model_validate(raw)
     except ValidationError:
@@ -149,7 +168,10 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         if len(q)>100 or not 0<=offset<=100000:fail("BAD_QUERY","请缩短搜索词或重新查询。",422)
         service=authorized(request,legal_entity_id,store_id)
         try:
-            data=SearchResult.model_validate(service.search(legal_entity_id,store_id,q,kind,offset,50))
+            raw=service.search(legal_entity_id,store_id,q,kind,offset,50)
+            if not isinstance(raw,dict) or not isinstance(raw.get("items"),list) or any(not isinstance(x,dict) or x.get("approved") is not True for x in raw["items"]):
+                fail("KNOWLEDGE_UNAPPROVED","列表包含未核准资料，暂不可显示。",409)
+            data=SearchResult.model_validate(raw)
         except ValidationError:
             fail("KNOWLEDGE_UNAVAILABLE","已批准资料的格式尚未核验。")
         if len(data.items)>50 or any(kind!="ALL" and not x.product_id.startswith(kind) for x in data.items):

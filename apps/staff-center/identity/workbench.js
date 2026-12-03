@@ -117,6 +117,7 @@
    }
  }
  async function load(){
+   $('#knowledge-quick').hidden=true;
    let me;
    try{
      me=await request('/api/v1/identity/me');
