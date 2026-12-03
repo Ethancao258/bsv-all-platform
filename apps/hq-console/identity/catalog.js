@@ -55,7 +55,7 @@ function showPane(name){
 }
 for(const b of paneButtons)b.addEventListener("click",()=>{if(!b.hidden){showPane(b.dataset.catalogView);if(b.dataset.catalogView==="approvals"&&(caps.draft||caps.review))run(drafts)();}});
 const tokens=id=>$(id).value.trim().split(/[\s,，、]+/).filter(Boolean);
-const hasUnsaved=()=>[...$("fields").querySelectorAll("[data-field]")].some(x=>x.value!==x.dataset.original)||Boolean($("reason").value.trim());
+const hasUnsaved=()=>[...$("fields").querySelectorAll("[data-field]")].some(x=>x.value!==x.dataset.original)||Boolean($("reason").value.trim())||Boolean(window.BSVKnowledgeManager?.hasUnsaved());
 function allowDiscard(){if(pending){errorRecovery(new CatalogError("先核对提交。",0,"PENDING_RECEIPT",true));return false;}return !hasUnsaved()||confirm("当前编辑尚未提交，是否放弃？");}
 function hasUnsavedSale(){return Boolean(tokens("saleList").length||tokens("saleUnlist").length||$("saleReason").value.trim());}
 function clearEditor(){selected=null;$("reason").value="";$("kind").value="edit";activeGroup="";renderEdit();setEditing(false);}
@@ -145,6 +145,7 @@ function renderEdit(){
  }
  updateCount();
  $("submitEdit").disabled=!editable||(!selected&&kind!=="create");$("newBtn").disabled=!editable;
+ document.dispatchEvent(new CustomEvent("bsv:catalog-selection",{detail:{productId:kind==="edit"&&selected&&["C","P","K"].includes(domain)?selected.id:null,name:selected?.name||""}}));
 }
 async function draft(){
  const kind=$("kind").value,domain=$("domain").value,fields={};if(!active||!caps.draft)throw Error("需要资料编辑权限。");

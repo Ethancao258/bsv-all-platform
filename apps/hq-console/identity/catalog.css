@@ -66,3 +66,24 @@
 .catalog-main .catalog-dialog-actions button{flex:1;margin:0;width:auto}
 .catalog-main #submitEdit{width:100%;margin:0;min-height:50px}
 @media(max-width:760px){.catalog-main .catalog-work{grid-template-columns:minmax(0,1fr)}.catalog-main .catalog-work:not(.is-editing) #edit{display:none}.catalog-main .catalog-work.is-editing .catalog-list,.catalog-main #productToolbar.mobile-hide{display:none}.catalog-main #expandEdit{display:none!important}.catalog-main .catalog-section-tabs button{flex-basis:44%}.catalog-main .catalog-field-group textarea{min-height:160px}}
+
+/* In-place knowledge editing shares the catalog workspace. */
+.catalog-main .km-launcher>button{width:100%;margin:8px 0;min-height:48px}
+.catalog-main .km-panel{border:1px solid #c8bba5;border-radius:9px;padding:12px;margin:12px 0}
+.catalog-main .km-notice{background:#f5efe3;border-left:3px solid #a06e38;padding:8px 12px;margin-bottom:10px;overflow-wrap:anywhere}
+.catalog-main .km-notice p{margin:4px 0}
+.catalog-main .km-section{border:1px solid #ded2bd;border-radius:8px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.catalog-main .km-item{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.65fr) minmax(0,.65fr) auto;gap:8px;align-items:end;border-bottom:1px solid #ded2bd;padding:8px 0}
+.catalog-main .km-item label{margin:0}
+.catalog-main .km-step{padding:8px 0;border-bottom:1px solid #ded2bd}
+.catalog-main .km-step textarea{min-height:110px;font-size:16px}
+.catalog-main .km-controls,.catalog-main .km-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.catalog-main .km-controls button,.catalog-main .km-actions button{width:auto;margin:0;min-height:48px}
+.catalog-main .km-actions button{flex:1 1 180px}
+.catalog-main .km-picker{display:grid;gap:8px;margin:8px 0}
+.catalog-main .km-picker-results{max-height:270px;overflow:auto;display:grid;gap:6px}
+.catalog-main .km-picker-results button{margin:0;text-align:left}
+.km-dialog{width:min(680px,calc(100% - 20px));max-height:85dvh;overflow:auto;background:#fffdf9;color:#342c25;border:1px solid #b7a487;border-radius:12px;padding:18px;overflow-wrap:anywhere;white-space:pre-wrap}
+.km-dialog::backdrop{background:rgba(34,32,29,.55)}
+.km-dialog .km-controls{display:flex;gap:8px;flex-wrap:wrap}.km-dialog .km-controls button{flex:1;width:auto}.km-error{color:#a32424}
+@media(max-width:760px){.catalog-main .km-item{grid-template-columns:1fr 1fr}.catalog-main .km-item>strong{grid-column:1/-1}.catalog-main .km-item>button{grid-column:1/-1;width:auto}.catalog-main .km-section{padding:10px}}

@@ -3,6 +3,8 @@ The C integration binds the actual private knowledge implementation to app.state
 No default fake backend, no fallback to POS sessions, no new database.
 """
 from typing import Literal
+import os
+from .hq_catalog_api import fail as catalog_fail
 from copy import deepcopy
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -59,6 +61,66 @@ class Method(Safe):
 class Methods(Safe):
     standard: Method
     premix: Method | None = None
+class ManagerInput(Safe):
+    item_type: Literal["material","semifinished","asset","consumable"]
+    item_id: str = Field(min_length=1,max_length=100)
+    name: str = Field(default="",max_length=200)
+    quantity: str = Field(default="",max_length=40)
+    unit: str = Field(default="",max_length=40)
+class ManagerMethod(Safe):
+    inputs: list[ManagerInput] = Field(default_factory=list,max_length=150)
+    steps: list[str] = Field(default_factory=list,max_length=100)
+    glassware: str = Field(default="",max_length=200)
+    notes: str = Field(default="",max_length=4000)
+class ManagerMethods(Safe):
+    standard: ManagerMethod
+    premix: ManagerMethod | None = None
+class ManagerProduct(Safe):
+    product_id: str = Field(pattern=r"^[CPK]\d{6}$")
+    name: str
+    recipe_revision_id: str = Field(min_length=1,max_length=120)
+    methods: ManagerMethods
+    alternative_enabled: StrictBool = False
+    stores: list[Scope] = Field(default_factory=list,max_length=200)
+class ManagerLocation(Safe):
+    revision_id: str = Field(min_length=1,max_length=120)
+    area: str = Field(default="",max_length=120)
+    station: str = Field(default="",max_length=120)
+    cabinet: str = Field(default="",max_length=120)
+    level: str = Field(default="",max_length=80)
+    drawer: str = Field(default="",max_length=80)
+    direction: str = Field(default="",max_length=80)
+    note: str = Field(default="",max_length=500)
+class ManagerDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["recipe","location"]
+    product_id: str = Field(pattern=r"^[CPK]\d{6}$")
+    base_revision: str = Field(min_length=1,max_length=120)
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    reason: str = Field(min_length=8,max_length=500)
+    alternative_enabled: StrictBool | None = None
+    methods: ManagerMethods | None = None
+    store_id: str | None = Field(default=None,max_length=100)
+    item_type: Literal["material","semifinished","asset","consumable"] | None = None
+    item_id: str | None = Field(default=None,max_length=100)
+    location: ManagerLocation | None = None
+class ManagerReceipt(Safe):
+    draft_id: str = Field(min_length=1,max_length=120)
+    status: Literal["PENDING_REVIEW","REVIEWED_NOT_PUBLISHED","RELEASE_REQUESTED","ACTIVE","REJECTED","BLOCKED"]
+class ManagerQueueItem(ManagerReceipt):
+    kind: Literal["recipe","location"]
+    label: str
+    summary: str
+    reason: str
+    created_by: str
+    reviewed_by: str | None = None
+    changes: list[str] = Field(default_factory=list,max_length=300)
+class ManagerDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve","reject","release"]
+    reason: str = Field(min_length=8,max_length=500)
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    expected_status: Literal["PENDING_REVIEW","REVIEWED_NOT_PUBLISHED"]
 class PremixEvidence(Safe):
     store_confirmed: StrictBool = False
     label_valid: StrictBool = False
@@ -192,3 +254,102 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         if mime not in {"image/jpeg","image/png","image/webp"} or not isinstance(content,bytes) or not 0<len(content)<=5*1024*1024:
             fail("PHOTO_MISSING","出品图暂不可读取。",404)
         return Response(content,media_type=mime,headers={"Cache-Control":"no-store"})
+
+    # HQ management is a transport onto the same approved source, never another editor database.
+    def manager_actor(request, action="hq.catalog.read"):
+        from bsv_catalog_live import live_enabled
+        if (settings.env!="isolated" and not live_enabled()) or os.getenv("BSV_HQ_CATALOG_ENABLE")!="1":
+            catalog_fail("MODULE_DISABLED","商品中心尚未获准启用。",503)
+        legal=os.getenv("BSV_HQ_CATALOG_LEGAL_ENTITY_ID","")
+        if not legal:catalog_fail("SCOPE_REQUIRED","总部法人范围尚未配置。",503)
+        with router.session() as db:
+            subject=grant_guard(request,db,action,legal)
+            grant_guard(request,db,"hq.catalog.confidential",legal)
+            person=person_for_subject(db,subject)
+            if not person:catalog_fail("AUTH_REQUIRED","需要统一人员身份。",403)
+            tr=person.tr_code
+        return legal,tr
+    def manager_cap(request,legal,action):
+        from domains.workforce.identity.core import DomainError
+        with router.session() as db:
+            try:grant_guard(request,db,action,legal)
+            except DomainError as exc:
+                if exc.status==403:return False
+                raise
+            return True
+    def manager_service():
+        service=backend()
+        if not all(callable(getattr(service,k,None)) for k in ("manager_detail","manager_items","manager_location","manager_submit","manager_queue","manager_decide")):
+            fail("KNOWLEDGE_MANAGER_NOT_CONNECTED","制作知识维护尚未接入正式审批。")
+        return service
+    def checked_product(service,legal,product_id):
+        try:data=ManagerProduct.model_validate(service.manager_detail(legal,product_id))
+        except ValidationError:fail("KNOWLEDGE_PRODUCT_UNCONFIRMED","暂无可编辑的实际商品资料。",404)
+        if data.product_id!=product_id:fail("KNOWLEDGE_SCOPE","商品身份不一致。",409)
+        data.stores=[s for s in data.stores if s.legal_entity_id==legal and service.store_name(legal,s.store_id)]
+        return data
+    @app.get("/hq-assets/knowledge-manager.js",include_in_schema=False)
+    def manager_script():
+        return FileResponse(hq/"knowledge-manager.js",media_type="text/javascript")
+    @app.get("/api/v1/hq/knowledge/detail",include_in_schema=False)
+    def manager_detail(request:Request,product_id:str):
+        legal,tr=manager_actor(request)
+        service=manager_service()
+        data=checked_product(service,legal,product_id)
+        return {"product":data.model_dump(),"actor":tr,"capabilities":{"draft":manager_cap(request,legal,"hq.catalog.draft"),"review":manager_cap(request,legal,"hq.catalog.review"),"release":manager_cap(request,legal,"hq.catalog.release.request")}}
+    @app.get("/api/v1/hq/knowledge/items",include_in_schema=False)
+    def manager_items(request:Request,q:str="",item_type:Literal["material","semifinished","asset","consumable"]="material"):
+        legal,_=manager_actor(request)
+        if len(q)>100:fail("BAD_QUERY","请缩短搜索词。",422)
+        service=manager_service()
+        try:items=[ManagerInput.model_validate(x) for x in service.manager_items(legal,q,item_type,50)]
+        except ValidationError:fail("KNOWLEDGE_ITEM_UNAVAILABLE","物品登记格式尚未核验。")
+        if len(items)>50 or any(x.item_type!=item_type or not x.name for x in items):fail("KNOWLEDGE_SCOPE","物品范围异常。",409)
+        return {"items":[{"item_type":x.item_type,"item_id":x.item_id,"name":x.name,"unit":x.unit} for x in items]}
+    @app.get("/api/v1/hq/knowledge/location",include_in_schema=False)
+    def manager_location(request:Request,store_id:str,item_type:Literal["material","semifinished","asset","consumable"],item_id:str):
+        legal,_=manager_actor(request)
+        service=manager_service()
+        if not service.store_name(legal,store_id):fail("STORE_UNCONFIRMED","请选择已确认归属的门店。",403)
+        try:data=ManagerLocation.model_validate(service.manager_location(legal,store_id,item_type,item_id))
+        except ValidationError:fail("LOCATION_UNAVAILABLE","位置资料尚未核验。")
+        return data.model_dump()
+    @app.post("/api/v1/hq/knowledge/drafts",include_in_schema=False)
+    def manager_submit(request:Request,body:ManagerDraft):
+        legal,tr=manager_actor(request,"hq.catalog.draft")
+        service=manager_service()
+        checked_product(service,legal,body.product_id)
+        if body.kind=="recipe":
+            if body.methods is None or body.alternative_enabled is None or any(v is not None for v in (body.store_id,body.item_type,body.item_id,body.location)):
+                fail("RECIPE_FIELDS","请选择完整制作标准及替代开关。",422)
+            if body.product_id.startswith(("C","P")) and not any(s.strip() for s in body.methods.standard.steps):fail("RECIPE_STEPS","请填写至少一个标准制作步骤。",422)
+            if body.alternative_enabled and (not body.methods.premix or not any(s.strip() for s in body.methods.premix.steps)):
+                fail("PREMIX_STEPS","开启替代做法前，请先填写实际制作步骤。",422)
+        else:
+            if not all((body.store_id,body.item_type,body.item_id,body.location)) or body.methods is not None or body.alternative_enabled is not None:
+                fail("LOCATION_FIELDS","请选择门店和物品，填写位置。",422)
+            if not service.store_name(legal,body.store_id):fail("STORE_UNCONFIRMED","该门店不在已确认范围。",403)
+            if body.location.revision_id!=body.base_revision:fail("STALE_BASELINE","位置版本不一致。",409)
+            if not any(v.strip() for k,v in body.location.model_dump().items() if k!="revision_id"):
+                fail("LOCATION_EMPTY","至少填写一项实际位置。",422)
+        # The bound source implements real ID validation, optimistic revision, atomic
+        # request idempotency, actor/scope ownership and independent approval.
+        data=ManagerReceipt.model_validate(service.manager_submit(legal,tr,body.model_dump()))
+        if data.status not in {"PENDING_REVIEW","REVIEWED_NOT_PUBLISHED","RELEASE_REQUESTED","ACTIVE","REJECTED","BLOCKED"}:
+            fail("RECEIPT_INVALID","请核对原审批结果。")
+        return data.model_dump()
+    @app.get("/api/v1/hq/knowledge/queue",include_in_schema=False)
+    def manager_queue(request:Request,product_id:str):
+        legal,tr=manager_actor(request)
+        service=manager_service()
+        if not any(manager_cap(request,legal,a) for a in ("hq.catalog.draft","hq.catalog.review","hq.catalog.release.request")):
+            fail("KNOWLEDGE_FORBIDDEN","需要制作资料审批权限。",403)
+        checked_product(service,legal,product_id)
+        items=[ManagerQueueItem.model_validate(x).model_dump() for x in service.manager_queue(legal,product_id,100)]
+        return {"items":items[:100]}
+    @app.post("/api/v1/hq/knowledge/queue/{draft_id}/decision",include_in_schema=False)
+    def manager_decide(request:Request,draft_id:str,body:ManagerDecision):
+        legal,tr=manager_actor(request,"hq.catalog.release.request" if body.decision=="release" else "hq.catalog.review")
+        service=manager_service()
+        if not 1<=len(draft_id)<=120 or "/" in draft_id:fail("DRAFT_INVALID","请选择实际审批记录。",422)
+        return ManagerReceipt.model_validate(service.manager_decide(legal,tr,draft_id,body.model_dump())).model_dump()

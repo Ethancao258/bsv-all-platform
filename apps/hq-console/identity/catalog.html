@@ -5,6 +5,7 @@
 <title>产品与制作知识中心 · BSV ALL</title>
 <link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/hq-assets/catalog.css">
 <script defer src="/hq-assets/catalog.js"></script>
+<script defer src="/hq-assets/knowledge-manager.js"></script>
 </head>
 <body><header><div class="brand"><a href="/">BAR ST. VINCENT</a><small>总部 · 商品管理</small></div><nav><a href="/">返回工作台</a><a href="/hq">总部权限</a></nav></header>
 <main class="catalog-main">
@@ -28,8 +29,8 @@
 <form id="edit" novalidate><div class="catalog-editor-head"><button type="button" id="backList" class="secondary" hidden>返回商品列表</button><button type="button" id="expandEdit" class="secondary" hidden>扩大编辑区域</button></div><h2 id="editTitle" tabindex="-1">选择一款商品或套餐</h2><p id="editStatus" class="small">资料编辑需要已授权的总部账号。</p>
 <label>变更类型<select id="kind"><option value="edit">修改资料</option><option value="create">新增资料</option><option value="retire">申请退役</option></select></label>
 <details class="catalog-meta"><summary>内部编号与关联信息</summary><label>固定编号<input id="record" readonly></label></details>
-<div id="editSections" class="catalog-section-tabs" aria-label="编辑内容分类"></div><div id="fieldFeedback" role="status" aria-live="polite"></div><div id="fields"></div>
 <div id="knowledgeMount" hidden aria-label="制作方法及门店位置编辑"></div>
+<div id="editSections" class="catalog-section-tabs" aria-label="编辑内容分类"></div><div id="fieldFeedback" role="status" aria-live="polite"></div><div id="fields"></div>
 <div id="editActions"><p id="changeCount" class="small" aria-live="polite"></p><label>变更理由（至少8个字）<textarea id="reason" required minlength="8" maxlength="500" rows="2" placeholder="例如：更新门店实际使用的制作标准"></textarea></label><button id="submitEdit" disabled>检查并提交资料审核</button></div>
 <dialog id="editReview" aria-labelledby="editReviewTitle"><h2 id="editReviewTitle">确认本次修改</h2><p>提交待审核资料，不会立即改变在售商品。</p><div id="editReviewChanges"></div><div class="catalog-dialog-actions"><button type="button" id="editReviewBack" class="secondary">继续编辑</button><button type="button" id="editReviewConfirm">确认提交</button></div></dialog>
 </form></div>
