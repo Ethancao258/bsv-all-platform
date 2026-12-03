@@ -12,10 +12,12 @@ SHA="a"*64
 def test_catalog_operator_workflow(width):
     submitted=[]
     sale_available=False
+    lost_first=True
     product={"id":"C000001","name":"测试成品","fields":{"商品名称":"测试成品","英文名称":"Fixture","配方文字":"原标准","标注售价":"100"}}
     store={"id":"T000001","name":"测试店","fields":{"门店ID":"BSVT"}}
     quote={"id":"Q000001","name":"测试报价","fields":{"报价名称":"测试报价","门店ID":"BSVS","商品ID":"C000001","核准售价":"100","币种":"CNY"}}
     def route(req):
+        nonlocal lost_first
         from urllib.parse import urlsplit,parse_qs
         url=urlsplit(req.request.url);path=url.path
         def respond(value,status=200):
@@ -37,7 +39,15 @@ def test_catalog_operator_workflow(width):
             return respond({"raw_sha256":SHA,"sale_release_id":"fixture","pending_release_id":None,"items":[{"id":"C000001","name":"测试成品","price_cents":10000,"listed":False,"changed":False}]})
         if path.endswith("/drafts"):
             if req.request.method=="POST":
-                submitted.append(req.request.post_data_json)
+                payload=req.request.post_data_json
+                if lost_first:
+                    lost_first=False
+                    submitted.append(payload)
+                    return req.abort("failed")
+                if submitted and payload.get("request_id")==submitted[-1].get("request_id"):
+                    assert payload==submitted[-1]
+                else:
+                    submitted.append(payload)
                 return respond({"id":"test-draft-"+str(len(submitted))})
             return respond({"items":[]})
         return req.fulfill(status=404,body="")
@@ -54,11 +64,20 @@ def test_catalog_operator_workflow(width):
         page.locator("#records button").click()
         expect(page.locator("#editTitle")).to_have_text("测试成品")
         page.get_by_role("button",name="制作标准",exact=True).click()
-        page.locator('[data-field="配方文字"]').fill("更新标准")
+        page.locator('[data-field="配方文字"]').fill("")
         page.locator("#reason").fill("本次测试修改制作标准")
         page.locator("#submitEdit").click()
+        expect(page.locator('[data-field="配方文字"]')).to_have_attribute("aria-invalid","true")
+        expect(page.locator("#fieldFeedback")).to_contain_text("不能清空")
+        assert not submitted
+        page.locator('[data-field="配方文字"]').fill("更新标准")
+        page.locator("#submitEdit").click()
         page.locator("#editReviewConfirm").click()
+        expect(page.locator("#recoveryTitle")).to_have_text("需要确认本次提交结果")
+        assert len(submitted)==1
+        page.get_by_role("button",name="核对并继续").click()
         expect(page.locator("#notice")).to_contain_text("test-draft-1")
+        assert len(submitted)==1
         assert submitted[-1]["fields"]=={"配方文字":"更新标准"}
         page.get_by_role("button",name="商品与套餐",exact=True).click()
         page.locator("#domain").select_option("Q")

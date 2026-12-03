@@ -1,3 +1,6 @@
+# R2 supersedes this earlier UI-only handoff
+For the current employee/HQ UI and exact host integration, use [KNOWLEDGE_UI_ADAPTER_R2.md](KNOWLEDGE_UI_ADAPTER_R2.md) and [P0_KNOWLEDGE_ONE_PASS_R2.md](P0_KNOWLEDGE_ONE_PASS_R2.md). Historical R1 content follows; its statements about absent UI routes are superseded.
+
 # P0-KNOWLEDGE-LIVE / HQ 商品交互增量接入（2026-12-03）
 关联 #58 顶部P0、#63、#64、#65。基线 6610d8493697591a40b62d4e1827b9305214a6c6。仅在唯一C的实际运行源码上增量合并，不开独立站、不改顾客页面或二维码。
 ## 此提交的实际变化
