@@ -106,6 +106,7 @@ class ManagerDraft(BaseModel):
     location: ManagerLocation | None = None
 class ManagerReceipt(Safe):
     draft_id: str = Field(min_length=1,max_length=120)
+    replayed: StrictBool = False
     status: Literal["PENDING_REVIEW","REVIEWED_NOT_PUBLISHED","RELEASE_REQUESTED","ACTIVE","REJECTED","BLOCKED"]
 class ManagerQueueItem(ManagerReceipt):
     kind: Literal["recipe","location"]
@@ -335,8 +336,8 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         # The bound source implements real ID validation, optimistic revision, atomic
         # request idempotency, actor/scope ownership and independent approval.
         data=ManagerReceipt.model_validate(service.manager_submit(legal,tr,body.model_dump()))
-        if data.status not in {"PENDING_REVIEW","REVIEWED_NOT_PUBLISHED","RELEASE_REQUESTED","ACTIVE","REJECTED","BLOCKED"}:
-            fail("RECEIPT_INVALID","请核对原审批结果。")
+        if data.status!="PENDING_REVIEW" and not data.replayed:
+            fail("RECEIPT_INVALID","新草稿必须先进入审核；请核对原审批结果。")
         return data.model_dump()
     @app.get("/api/v1/hq/knowledge/queue",include_in_schema=False)
     def manager_queue(request:Request,product_id:str):

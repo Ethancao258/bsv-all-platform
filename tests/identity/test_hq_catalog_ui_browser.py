@@ -20,7 +20,7 @@ def test_catalog_operator_workflow(width):
         url=urlsplit(req.request.url);path=url.path
         def respond(value,status=200):
             req.fulfill(status=status,content_type="application/json",body=json.dumps(value,ensure_ascii=False))
-        assets={"/hq/catalog":"catalog.html","/hq-assets/catalog.js":"catalog.js","/hq-assets/catalog.css":"catalog.css"}
+        assets={"/hq/catalog":"catalog.html","/hq-assets/catalog.js":"catalog.js","/hq-assets/catalog.css":"catalog.css","/hq-assets/knowledge-manager.js":"knowledge-manager.js"}
         if path in assets:
             file=WEB/assets[path]
             req.fulfill(status=200,content_type={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8"}[file.suffix],body=file.read_text());return
@@ -38,7 +38,7 @@ def test_catalog_operator_workflow(width):
         if path.endswith("/drafts"):
             if req.request.method=="POST":
                 submitted.append(req.request.post_data_json)
-                return respond({"id":"test-draft"})
+                return respond({"id":"test-draft-"+str(len(submitted))})
             return respond({"items":[]})
         return req.fulfill(status=404,body="")
     with sync_playwright() as p:
@@ -58,7 +58,7 @@ def test_catalog_operator_workflow(width):
         page.locator("#reason").fill("本次测试修改制作标准")
         page.locator("#submitEdit").click()
         page.locator("#editReviewConfirm").click()
-        expect(page.locator("#notice")).to_contain_text("未生效")
+        expect(page.locator("#notice")).to_contain_text("test-draft-1")
         assert submitted[-1]["fields"]=={"配方文字":"更新标准"}
         page.get_by_role("button",name="商品与套餐",exact=True).click()
         page.locator("#domain").select_option("Q")
@@ -73,7 +73,7 @@ def test_catalog_operator_workflow(width):
         page.locator("#reason").fill("本次测试调整门店报价")
         page.locator("#submitEdit").click()
         page.locator("#editReviewConfirm").click()
-        expect(page.locator("#notice")).to_contain_text("未生效")
+        expect(page.locator("#notice")).to_contain_text("test-draft-2")
         assert submitted[-1]["fields"]=={"门店ID":"BSVT"}
         sale_available=True
         page.get_by_role("button",name="上下架",exact=True).click()
@@ -83,7 +83,7 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#saleSelection")).to_contain_text("上架 · 测试成品")
         page.locator("#saleReason").fill("本次测试申请商品上架")
         page.locator("#saleSubmit").click()
-        expect(page.locator("#notice")).to_contain_text("尚未发布")
+        expect(page.locator("#notice")).to_contain_text("test-draft-3")
         assert submitted[-1]["fields"]=={"C000001":"LIST"}
         assert submitted[-1]["baseline_sha256"]==SHA
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
