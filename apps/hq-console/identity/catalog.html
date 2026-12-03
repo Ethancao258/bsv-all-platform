@@ -1,11 +1,48 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>总部商品与数据库 · BSV ALL</title><link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/hq-assets/catalog.css"><script defer src="/hq-assets/catalog.js"></script></head>
-<body><header><div class="brand"><a href="/">BAR ST. VINCENT</a><small>总部商品与数据库</small></div><nav><a href="/">返回工作台</a><a href="/hq">总部权限</a></nav></header>
-<main class="catalog-main"><section class="catalog-title"><div><p class="eyebrow">BSV ALL / CATALOG</p><h1>商品与数据库管理</h1><p>在同一处管理商品、套餐、预调、供货物料、配方及门店报价。</p></div><button id="refresh" type="button">刷新活动版本</button></section>
-<p id="notice" role="status" aria-live="polite">正在核验统一身份与活动目录…</p><section class="panel"><h2>当前数据版本</h2><p id="source">未核验</p><p class="small">资料审核后写入中央数据库；销售上架须明确核准，更新POS与顾客酒单。</p></section>
-<div id="counts" class="catalog-counts"></div>
-<section class="panel"><h2>商品资料</h2><div class="catalog-toolbar"><label>资料类别<select id="domain"><option value="C">现场成品</option><option value="K">套餐组合</option><option value="P">预调半成品</option><option value="M">采购纯饮 / 供货物料</option><option value="R">配方耗用</option><option value="Q">门店报价</option><option value="T">门店注册（只读）</option></select></label><label>搜索名称或固定ID<input id="search" type="search" maxlength="100"></label><button id="searchBtn">搜索</button><button id="newBtn">新增资料草稿</button></div><div class="catalog-work"><div><p id="total"></p><div id="records"></div><div class="catalog-toolbar"><button id="prev">上一页</button><button id="next">下一页</button></div></div><form id="edit"><h3 id="editTitle">选择资料或新增草稿</h3><label>变更类型<select id="kind"><option value="edit">修改</option><option value="create">新增</option><option value="retire">申请退役</option></select></label><label>固定编号<input id="record" readonly></label><div id="fields"></div><label>变更理由<textarea id="reason" required minlength="8" maxlength="500"></textarea></label><button id="submitEdit">提交待审核草稿</button></form></div></section>
-<section class="panel" id="salePanel" hidden><h2>门店商品上下架</h2><p>使用现有C商品统一AJ售价。明确选择每个商品；首次接管须确认全部既有营业商品。已变更的在售商品必须重新确认。</p><p id="saleState"></p><button type="button" id="saleRefresh">刷新销售状态</button><div id="saleRows"></div><form id="saleForm"><label>上架固定ID（空格、逗号或换行分隔）<textarea id="saleList" rows="3"></textarea></label><label>下架固定ID<textarea id="saleUnlist" rows="2"></textarea></label><label>审核理由<textarea id="saleReason" required minlength="8" maxlength="500"></textarea></label><button id="saleSubmit">提交上下架审批</button></form></section><section class="panel"><h2>Excel 批量更新</h2><p>上传原有七表模板（当前上限4 MiB），核验活动版本并预览新增、修改及待退役。审核不等于发布。</p><label>选择 Excel<input id="file" type="file" accept=".xlsx"></label><div class="catalog-toolbar"><button id="preview">校验并预览</button><button id="submitExcel" disabled>提交该版本待审</button></div><div id="diff" aria-live="polite"></div></section>
-<section class="panel"><h2>待审变更与版本操作</h2><p>由另一位获授权管理员审核。正式生效、回退和销售授权仍须经过现有版本发布流程。</p><button id="loadDrafts">刷新待审记录</button><div id="drafts"></div><button id="loadVersions" type="button">查看历史资料版本</button><div id="versions"></div><form id="rollback"><h3>申请恢复历史版本</h3><label>历史版本 SHA-256<input id="targetSha" maxlength="64" pattern="[0-9a-f]{64}" required></label><label>恢复理由<textarea id="rollbackReason" minlength="8" maxlength="500" required></textarea></label><button>提交恢复申请</button></form></section>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>产品与制作知识中心 · BSV ALL</title>
+<link rel="stylesheet" href="/assets/style.css"><link rel="stylesheet" href="/hq-assets/catalog.css">
+<script defer src="/hq-assets/catalog.js"></script>
+</head>
+<body><header><div class="brand"><a href="/">BAR ST. VINCENT</a><small>总部 · 商品管理</small></div><nav><a href="/">返回工作台</a><a href="/hq">总部权限</a></nav></header>
+<main class="catalog-main">
+<section class="catalog-title"><div><p class="eyebrow">BSV ALL / CATALOG</p><h1>产品与制作知识中心</h1><p>维护商品、套餐、制作资料及销售状态。</p></div><button id="refresh" type="button" class="secondary">刷新数据</button></section>
+<p id="notice" role="status" aria-live="polite">正在核验统一身份与活动目录…</p>
+<nav class="catalog-nav" aria-label="商品管理功能">
+<button type="button" data-catalog-view="products" aria-current="page">商品与套餐</button>
+<button type="button" data-catalog-view="sales" id="saleTab" hidden>上下架</button>
+<button type="button" data-catalog-view="approvals">审批与发布</button>
+<button type="button" data-catalog-view="import">批量导入</button>
+</nav>
+<section class="panel catalog-pane" data-catalog-pane="products">
+<div class="catalog-toolbar">
+<label>分类<select id="domain"><option value="C">现场成品</option><option value="K">套餐组合</option><option value="P">预调半成品</option><option value="M">采购纯饮 / 供货物料</option><option value="R">配方耗用</option><option value="Q">门店报价</option><option value="T">门店注册（只读）</option></select></label>
+<label class="catalog-grow">搜索<input id="search" type="search" maxlength="100" placeholder="中文名称、英文名称或编号"></label>
+<button id="searchBtn" type="button" class="secondary">搜索</button><button id="newBtn" type="button" disabled>新增</button>
+</div>
+<div class="catalog-work">
+<div class="catalog-list"><p id="total" class="small" aria-live="polite"></p><div id="records" aria-label="搜索结果"></div><div class="catalog-toolbar"><button id="prev" type="button" class="secondary" disabled>上一页</button><button id="next" type="button" class="secondary" disabled>下一页</button></div></div>
+<form id="edit"><h2 id="editTitle" tabindex="-1">选择一款商品或套餐</h2><p id="editStatus" class="small">资料编辑需要已授权的总部账号。</p>
+<label>变更类型<select id="kind"><option value="edit">修改资料</option><option value="create">新增资料</option><option value="retire">申请退役</option></select></label>
+<details class="catalog-meta"><summary>内部编号与关联信息</summary><label>固定编号<input id="record" readonly></label></details>
+<div id="fields"></div>
+<div id="knowledgeMount" hidden aria-label="制作方法及门店位置编辑"></div>
+<div id="editActions"><label>变更理由<textarea id="reason" required minlength="8" maxlength="500" rows="2"></textarea></label><button id="submitEdit" disabled>提交资料审核</button></div>
+</form></div>
+</section>
+<section class="panel catalog-pane" id="salePanel" data-catalog-pane="sales" hidden><h2>门店商品上下架</h2>
+<p class="small">当前正式销售契约仅支持现场成品的统一标注售价。套餐销售需另有明确批准的价格与销售契约；不可把参考价作为成交价。</p>
+<p id="saleState" aria-live="polite"></p>
+<div class="catalog-toolbar"><label class="catalog-grow">搜索销售商品<input type="search" id="saleSearch" maxlength="100" placeholder="输入商品名称"></label><button type="button" id="saleRefresh" class="secondary">刷新销售状态</button></div>
+<div id="saleRows" aria-label="销售商品"></div>
+<form id="saleForm"><h3>本次变更清单</h3><div id="saleSelection" aria-live="polite"></div>
+<textarea id="saleList" hidden aria-label="上架固定ID"></textarea><textarea id="saleUnlist" hidden aria-label="下架固定ID"></textarea>
+<label>审核理由<textarea id="saleReason" required minlength="8" maxlength="500" rows="2"></textarea></label><button id="saleSubmit" disabled>提交上下架审批</button></form>
+</section>
+<section class="panel catalog-pane" data-catalog-pane="import" hidden><h2>Excel 批量更新</h2><p>上传原有七表模板（当前上限4 MiB），核验活动版本并预览新增、修改及待退役。审核不等于发布。</p><label>选择 Excel<input id="file" type="file" accept=".xlsx" disabled></label><div class="catalog-toolbar"><button id="preview" disabled>校验并预览</button><button id="submitExcel" disabled>提交该版本待审</button></div><div id="diff" aria-live="polite"></div></section>
+<section class="panel catalog-pane" data-catalog-pane="approvals" hidden><h2>审批与发布</h2><p>由另一位获授权管理员审核。资料生效与销售发布分别确认。</p><button id="loadDrafts" disabled>刷新待审记录</button><div id="drafts"></div>
+<details class="catalog-meta"><summary>历史版本与恢复</summary><button id="loadVersions" type="button">查看历史资料版本</button><div id="versions"></div><form id="rollback"><h3>申请恢复历史版本</h3><label>目标版本<input id="targetSha" maxlength="64" pattern="[0-9a-f]{64}" required readonly></label><label>恢复理由<textarea id="rollbackReason" minlength="8" maxlength="500" required></textarea></label><button disabled>提交恢复申请</button></form></details></section>
+<details class="panel catalog-meta"><summary>数据版本与系统状态</summary><p id="source">未核验</p><p class="small">资料审核后写入中央数据库；销售上架须明确核准，更新POS与顾客酒单。</p><div id="counts" class="catalog-counts"></div></details>
 </main></body></html>

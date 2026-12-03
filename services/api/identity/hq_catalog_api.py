@@ -332,7 +332,9 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         data = next(v for k,v in rows_for(path).items() if k.startswith(domain+"_"))
         q = q.casefold()
         data = [visible_record(x,domain,confidential) for x in data]
-        data = [x for x in data if q in x["id"].casefold() or q in x["name"].casefold()]
+        search_fields = ("英文名称", "销售系列", "L1", "L2", "L3", "L4", "风味标签", "展示风味说明")
+        data = [x for x in data if any(q in str(value or "").casefold() for value in
+                (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
 
     @app.post("/api/v1/hq/catalog/preview", include_in_schema=False)
