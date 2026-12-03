@@ -53,9 +53,11 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#saleState")).to_contain_text("测试销售错误")
         page.locator("#records button").click()
         expect(page.locator("#editTitle")).to_have_text("测试成品")
+        page.get_by_role("button",name="制作标准",exact=True).click()
         page.locator('[data-field="配方文字"]').fill("更新标准")
         page.locator("#reason").fill("本次测试修改制作标准")
         page.locator("#submitEdit").click()
+        page.locator("#editReviewConfirm").click()
         expect(page.locator("#notice")).to_contain_text("未生效")
         assert submitted[-1]["fields"]=={"配方文字":"更新标准"}
         page.get_by_role("button",name="商品与套餐",exact=True).click()
@@ -63,12 +65,14 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#records")).to_contain_text("测试报价")
         page.locator("#records button").click()
         # Choose a real T-row store code rather than its permanent T record ID.
+        page.get_by_role("button",name="销售与供应",exact=True).click()
         ref=page.locator(".catalog-ref").filter(has=page.locator('select option[value="T"]'))
         ref.get_by_role("button",name="查找").click()
         ref.get_by_role("button",name="测试店 · BSVT").click()
         expect(page.locator('[data-field="门店ID"]')).to_have_value("BSVT")
         page.locator("#reason").fill("本次测试调整门店报价")
         page.locator("#submitEdit").click()
+        page.locator("#editReviewConfirm").click()
         expect(page.locator("#notice")).to_contain_text("未生效")
         assert submitted[-1]["fields"]=={"门店ID":"BSVT"}
         sale_available=True
