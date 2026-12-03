@@ -14,6 +14,7 @@ for(const b of paneButtons)b.addEventListener("click",()=>{if(!b.hidden){showPan
 const tokens=id=>$(id).value.trim().split(/[\s,，、]+/).filter(Boolean);
 const hasUnsaved=()=>[...$("fields").querySelectorAll("[data-field]")].some(x=>x.value!==x.dataset.original)||Boolean($("reason").value.trim());
 function allowDiscard(){return !hasUnsaved()||confirm("当前编辑尚未提交，是否放弃？");}
+function hasUnsavedSale(){return Boolean(tokens("saleList").length||tokens("saleUnlist").length||$("saleReason").value.trim());}
 function clearEditor(){selected=null;$("reason").value="";$("kind").value="edit";renderEdit();}
 function clearSales(){saleItems=[];saleReady=false;saleSeq++;$("saleList").value="";$("saleUnlist").value="";$("saleRows").replaceChildren();$("saleSubmit").disabled=true;renderSaleSelection();}
 function detailError(error){return error?.message||"操作失败，请检查连接及权限。";}
@@ -32,8 +33,8 @@ async function call(path,method="GET",body=null,raw=false){
 }
 function run(fn){return async e=>{e?.preventDefault();const target=e?.currentTarget;const button=target?.tagName==="BUTTON"?target:target?.tagName==="FORM"?target.querySelector("button:not([type=button])"):null;if(button?.dataset.busy)return;if(button){button.dataset.busy="1";button.setAttribute("aria-busy","true");}try{await fn();}catch(err){say(detailError(err),true);}finally{if(button){delete button.dataset.busy;button.removeAttribute("aria-busy");}}};}
 async function refresh(){
- if(!allowDiscard())return;
- active="";caps={};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
+ if(!allowDiscard()||(hasUnsavedSale()&&!confirm("尚有未提交的上下架选择，是否放弃？")))return;
+ $("saleReason").value="";active="";caps={};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
  $("preview").disabled=true;$("file").disabled=true;$("loadDrafts").disabled=true;$("rollback").querySelector("button").disabled=true;
  const data=await call("/status");active=data.active_sha256;caps=data.capabilities||{};actor=data.actor;
  $("saleTab").hidden=!caps.sale||!caps.draft;
@@ -47,6 +48,7 @@ async function refresh(){
 async function records(){
  if(!active)throw Error("请先核验活动版本。");
  const domain=$("domain").value,requestActive=active,seq=++recordSeq;
+ allowedFields=[];clearEditor();$("records").replaceChildren();$("total").textContent="正在加载…";$("prev").disabled=true;$("next").disabled=true;
  const d=await call("/records?"+new URLSearchParams({domain,q:$("search").value,offset}));
  if(seq!==recordSeq||domain!==$("domain").value||active!==requestActive)return;
  if(active!==d.active_sha256)throw Error("活动版本已改变，请刷新。");
@@ -66,16 +68,16 @@ const groups=[
  ["图片及其他资料",/.*/]
 ];
 function groupFor(k){return groups.find(([_,pattern])=>pattern.test(k))[0];}
-function referenceDomains(domain,k){if(k==="出品关联ID"&&domain==="R")return ["C","P"];if(k==="投入物料ID"&&domain==="R")return ["M"];if(k==="商品ID"&&domain==="Q")return ["C"];if(k==="门店ID"&&domain==="Q")return ["T"];return null;}
+function referenceDomains(domain,k){if(k==="出品关联ID"&&domain==="R")return ["C","P"];if(k==="投入物料ID"&&domain==="R")return ["M"];if(k==="商品ID"&&domain==="Q")return ["C","K","M"];if(k==="门店ID"&&domain==="Q")return ["T"];return null;}
 function makeReference(label,input,domains){
  const box=el("div");box.className="catalog-ref";input.readOnly=true;input.setAttribute("aria-label","当前关联编号");
  const search=el("input");search.type="search";search.placeholder="搜索名称";search.maxLength=100;search.setAttribute("aria-label","搜索关联物品");
  const select=el("select");select.setAttribute("aria-label","关联物品分类");for(const d of domains){const option=el("option",labels[d]);option.value=d;select.append(option);}
  const btn=el("button","查找");btn.type="button";btn.className="secondary";const out=el("div");out.className="catalog-ref-results";out.setAttribute("aria-live","polite");
  let seq=0;
- async function find(){const n=++seq,source=active;out.textContent="正在查找…";const d=await call("/records?"+new URLSearchParams({domain:select.value,q:search.value,offset:0}));if(n!==seq||!box.isConnected)return;if(source!==active||d.active_sha256!==active)throw Error("活动版本已改变，请刷新。");out.replaceChildren();for(const item of d.items){const b=el("button",item.name+" · "+item.id);b.className="catalog-record secondary";b.type="button";b.onclick=()=>{input.value=item.id;out.textContent="已选择："+item.name;};out.append(b);}if(!d.items.length)out.textContent="未找到物品。";else if(d.total>d.items.length)out.append(el("p","结果较多，请缩小搜索范围。"));}
+ async function find(){const n=++seq,source=active;out.textContent="正在查找…";const d=await call("/records?"+new URLSearchParams({domain:select.value,q:search.value,offset:0}));if(n!==seq||!box.isConnected)return;if(source!==active||d.active_sha256!==active)throw Error("活动版本已改变，请刷新。");out.replaceChildren();for(const item of d.items){const key=select.value==="T"?item.fields?.["门店ID"]:item.id;if(!key)continue;const b=el("button",item.name+" · "+key);b.className="catalog-record secondary";b.type="button";b.onclick=()=>{input.value=key;out.textContent="已选择："+item.name;};out.append(b);}if(!d.items.length)out.textContent="未找到物品。";else if(d.total>d.items.length)out.append(el("p","结果较多，请缩小搜索范围。"));}
  btn.onclick=run(find);search.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();run(find)();}};
- box.append(select,search,btn,out);label.append(input,box);
+ box.append(select,search,btn,out);label.append(input);const wrapper=el("div");wrapper.append(label,box);return wrapper;
 }
 function renderEdit(){
  const kind=$("kind").value,domain=$("domain").value,readOnly=domain==="T";
@@ -93,7 +95,7 @@ function renderEdit(){
    const section=sections.get(title),label=el("label",k);
    if(!editable||!allowedFields.includes(k)){const value=el("p",String(v??"未填写"));value.className="catalog-read-value";section.append(el("strong",k),value);continue;}
    const long=/配方|步骤|文案|故事|说明|内容|条件/.test(k),input=el(long?"textarea":"input");if(long)input.rows=4;else input.type="text";input.maxLength=4000;input.dataset.field=k;input.value=v??"";input.dataset.original=input.value;
-   const domains=referenceDomains(domain,k);if(domains)makeReference(label,input,domains);else label.append(input);section.append(label);
+   const domains=referenceDomains(domain,k);if(domains)section.append(makeReference(label,input,domains));else{label.append(input);section.append(label);}
   }
   for(const [title] of groups)if(sections.has(title))$("fields").append(sections.get(title));
  }
@@ -136,7 +138,7 @@ let priorDomain=$("domain").value,priorKind=$("kind").value;
 $("refresh").onclick=run(refresh);$("domain").onchange=run(async()=>{if(!allowDiscard()){$("domain").value=priorDomain;return;}priorDomain=$("domain").value;offset=0;$("kind").value="edit";await records();});
 $("searchBtn").onclick=run(async()=>{if(!allowDiscard())return;offset=0;await records();});$("search").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("searchBtn").click();}};$("prev").onclick=run(async()=>{if(!allowDiscard())return;offset=Math.max(0,offset-100);await records();});$("next").onclick=run(async()=>{if(!allowDiscard())return;offset+=100;await records();});
 $("newBtn").onclick=()=>{if(!allowDiscard())return;selected=null;$("reason").value="";$("kind").value="create";priorKind="create";renderEdit();$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});};$("kind").onfocus=()=>{priorKind=$("kind").value;};$("kind").onchange=()=>{if(!allowDiscard()){$("kind").value=priorKind;return;}$("reason").value="";priorKind=$("kind").value;renderEdit();};$("edit").onsubmit=run(draft);
-window.addEventListener("beforeunload",e=>{if(hasUnsaved()){e.preventDefault();e.returnValue="";}});
+window.addEventListener("beforeunload",e=>{if(hasUnsaved()||hasUnsavedSale()){e.preventDefault();e.returnValue="";}});
 $("preview").onclick=run(preview);$("file").onchange=()=>{excel=null;$("submitExcel").disabled=true;$("diff").replaceChildren();};
 $("submitExcel").onclick=run(async()=>{if(!excel)throw Error("请先预览。");const {file,data}=excel;const d=await call("/excel-drafts?"+new URLSearchParams({sha:data.source_sha256,baseline:data.baseline_sha256}),"POST",file,true);$("submitExcel").disabled=true;say("Excel草稿已提交："+d.id+"；未发布。");await drafts();});
 $("loadDrafts").onclick=run(drafts);$("loadVersions").onclick=run(async()=>{const d=await call("/versions");$("versions").replaceChildren();for(const x of d.items){const b=el("button",x.sha256+" · "+x.imported_at);b.type="button";b.className="catalog-record secondary";b.disabled=x.sha256===active;b.onclick=()=>{$("targetSha").value=x.sha256;$("rollbackReason").focus();};$("versions").append(b);}});$("rollback").onsubmit=run(async()=>{await call("/drafts","POST",{kind:"rollback",baseline_sha256:active,record_id:$("targetSha").value,reason:$("rollbackReason").value});say("恢复申请已提交；未切换活动版本。");await drafts();});
@@ -157,7 +159,7 @@ function renderSaleRows(){
 }
 async function sales(){
  saleReady=false;renderSaleSelection();const seq=++saleSeq,source=active;$("saleState").textContent="正在核验销售状态…";
- try{const d=await call("/sales");if(seq!==saleSeq||source!==active)return;
+ try{const d=await call("/sales");if(seq!==saleSeq||source!==active)return;if(d.raw_sha256!==active)throw Error("商品活动版本已更新，请刷新全部数据。");
  saleItems=d.items||[];saleReady=!d.pending_release_id;
  $("saleState").textContent=(d.sale_release_id?"已有批准的销售版本":"首次销售接管尚未完成")+(d.pending_release_id?" · 正在发布，请勿重复提交":"");
  renderSaleRows();renderSaleSelection();
