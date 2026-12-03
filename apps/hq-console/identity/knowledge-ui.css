@@ -1,0 +1,19 @@
+.knowledge-app{max-width:1040px;margin:auto;padding:18px 16px 64px;min-width:0}
+.knowledge-app [hidden]{display:none!important}.knowledge-app h1{font-size:clamp(26px,4vw,36px);margin:0 0 10px}
+.knowledge-app button,.knowledge-app input,.knowledge-app select{min-height:48px;font-size:16px}
+.knowledge-app button{margin:0;white-space:normal;overflow-wrap:anywhere}
+.knowledge-app label{margin:0}.knowledge-app input,.knowledge-app select{font-size:18px}
+.knowledge-context,.knowledge-status{border:1px solid var(--line);border-radius:9px;background:#fffdf9;padding:12px;margin:12px 0}
+.knowledge-context p,.knowledge-status p{margin:0 0 8px}.knowledge-status .action-link{margin:8px 0}
+.knowledge-store{font-weight:650;color:#372e24}.knowledge-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.knowledge-tabs,.knowledge-pager{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.knowledge-tabs button{flex:1 1 auto}.knowledge-tabs button[aria-pressed=true]{background:#372e24;color:#fff}
+.knowledge-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px}
+.knowledge-app button.knowledge-result{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;background:#fffdf9;color:#342c25;border:1px solid #c8bba5;padding:14px;min-height:72px;font-size:18px}
+.knowledge-result small{color:#675e53;font-size:13px;margin-top:3px}
+.knowledge-name{font-size:clamp(26px,5vw,38px);margin-top:14px;overflow-wrap:anywhere}
+.knowledge-block{background:#fffdf9;border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+.knowledge-block h2{font-size:21px}.knowledge-ingredient{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #ded2bd;padding:12px 0;font-size:18px;overflow-wrap:anywhere}.knowledge-ingredient strong{min-width:0}.knowledge-ingredient span{text-align:right;flex-shrink:0;max-width:45%}
+.knowledge-block>button{width:100%;margin-top:10px}.knowledge-locations{margin-top:12px;background:#f5efe3;border-radius:8px;padding:10px}.knowledge-location{padding:8px;border-bottom:1px solid #ded2bd}.knowledge-location p{margin:3px 0;overflow-wrap:anywhere}.knowledge-steps{padding-left:28px}.knowledge-steps li{padding:10px 4px;font-size:19px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.knowledge-alert{background:#f5e8db;padding:12px;border-left:3px solid #a06e38;white-space:pre-wrap;overflow-wrap:anywhere}.knowledge-photo{width:min(100%,320px);max-height:280px;object-fit:contain;background:#f4eee2;border-radius:8px}
+@media(max-width:750px){.knowledge-app{padding:12px 10px 44px}.knowledge-search button{width:auto}.knowledge-tabs button,.knowledge-pager button{width:auto;flex:1 1 42%}.knowledge-results{grid-template-columns:1fr 1fr}.knowledge-app button.knowledge-result{font-size:16px;padding:10px;min-height:76px}.knowledge-block{padding:12px}.knowledge-steps li{font-size:18px}.knowledge-context select{width:100%}}
+@media(max-width:360px){.knowledge-results{grid-template-columns:1fr}}

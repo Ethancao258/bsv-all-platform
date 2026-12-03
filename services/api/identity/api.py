@@ -836,3 +836,7 @@ app.include_router(academy_router)
 # Additive HQ catalog routes; use existing identity session, CSRF and grant guard.
 from .hq_catalog_api import install_catalog_routes
 install_catalog_routes(app, router, settings, grant_guard, person_for_subject, HQ)
+
+# Shared staff product knowledge: source adapter must be bound explicitly by C.
+from .knowledge_ui_api import install_knowledge_ui
+install_knowledge_ui(app,router,settings,current_session,grant_guard,WEB,HQ)
