@@ -96,6 +96,8 @@ class ManagerProduct(Safe):
     alternative_enabled: StrictBool = False
     stores: list[Scope] = Field(default_factory=list,max_length=200)
     units: list[str] = Field(default_factory=list,max_length=200)
+    source_warnings: list[str] = Field(default_factory=list,max_length=300)
+    readiness_tokens: dict[str,str] = Field(default_factory=dict)
 class LocationPath(Safe):
     path: list[Annotated[str,Field(min_length=1,max_length=120)]] = Field(min_length=1,max_length=8)
     note: str | None = Field(default=None,max_length=500)
@@ -118,6 +120,7 @@ class PremixBatch(Safe):
     expires_at: datetime
     storage_checked: StrictBool
 class PremixConfirmation(Safe):
+    expected_readiness: str = Field(min_length=1,max_length=256)
     enabled: StrictBool
     valid_until: datetime
     batches: list[PremixBatch] = Field(default_factory=list,max_length=100)

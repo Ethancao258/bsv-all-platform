@@ -13,8 +13,6 @@ from pathlib import Path
 import re
 import fcntl
 from uuid import UUID
-from fastapi import HTTPException
-from pydantic import BaseModel
 from knowledge_core import Access, KnowledgeError, validate_document, validate_locations, fail
 import pg_adapter as pg
 from bsv_hq_ids import repository
@@ -208,9 +206,11 @@ def to_document(payload):
         result["methods"][key]=value
     return result
 
-class RequestBody(BaseModel):
-    request_id:str
-    payload:dict
+class RequestBody:
+    def __init__(self,request_id,payload):
+        self.request_id=request_id;self.payload=payload
+    def model_dump(self,**kwargs):
+        return {'request_id':self.request_id,'payload':self.payload}
 
 class KnowledgeBackend:
     def __init__(self,scope_loader=load_scope,repo_factory=repository):
@@ -219,7 +219,7 @@ class KnowledgeBackend:
     @contextmanager
     def read(self):
         host=Host(self.scope_loader())
-        with self.repo_factory()._connection() as conn:
+        with self.repo_factory()._connection(confidential=True) as conn:
             with conn.transaction(),conn.cursor() as cur:
                 cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 cur.execute("SELECT current_database()")
@@ -275,6 +275,10 @@ class KnowledgeBackend:
             file=self._approved_photo(host.require_product(cur,legal,product),product)
             if not file or file.stat().st_size>5*1024*1024:fail("PHOTO_MISSING","没有经核准的出品图。")
             return file.read_bytes(),mimetypes.guess_type(str(file))[0]
+    def readiness_token(self,cur,legal,store,product,revision):
+        cur.execute("SELECT evidence_ref FROM catalog.knowledge_premix_readiness WHERE legal_entity_id=%s AND store_id=%s AND product_id=%s AND revision_id=%s",(legal,store,product,revision))
+        row=cur.fetchone()
+        return row[0] if row else ABSENT
     def manager_detail(self,legal,product):
         with self.read() as (cur,host):
             master=host.require_product(cur,legal,product)
@@ -282,12 +286,16 @@ class KnowledgeBackend:
             cur.execute("""SELECT r.revision_id,r.document FROM catalog.knowledge_recipe_head h JOIN catalog.knowledge_recipe_revision r
             USING(legal_entity_id,product_id,revision_id) WHERE h.legal_entity_id=%s AND h.product_id=%s""",(legal,product))
             row=cur.fetchone()
+            warnings=[]
             if row:version,doc=str(row[0]),row[1]
             else:
                 version=ABSENT;inputs=[];steps=[]
                 for _,ref,qty,unit,_,text,_,_,_ in host.recipe_rows(cur,product):
-                    if ref and qty and unit and not any(x["item_id"]==ref for x in inputs):
+                    if ref and qty and unit:
+                        if any(x["item_id"]==ref for x in inputs):
+                            warnings.append(f"原配方多次使用 {ref}，请核对每次用量及步骤后整理；未自动合并。")
                         inputs.append({"item_type":"M","item_id":ref,"role":"ingredient","amount":str(qty),"unit":unit})
+                    elif ref: warnings.append(f"原配方 {ref} 缺数量或单位，须按原始资料补齐。")
                     if text and str(text).strip():steps.append({"text":str(text)})
                 if master.get("prep_steps_full"):steps=[{"text":master["prep_steps_full"]}]
                 doc={"alternative_enabled":False,"methods":{"standard":{"inputs":inputs,"steps":steps,"glassware":master.get("glassware") or "","notes":master.get("prep_note_extra") or ""}}}
@@ -297,7 +305,7 @@ class KnowledgeBackend:
                 except KnowledgeError:continue
                 stores.append({"legal_entity_id":legal,"store_id":store,"name":name})
             methods={k:ui_method(v,lambda t,i:host.resolve_item(cur,legal,t,i)) for k,v in doc["methods"].items()}
-            return {"product_id":product,"name":master["name_zh"],"recipe_revision_id":version,"methods":{"standard":methods["standard"],"premix":methods.get("premix")},"alternative_enabled":doc["alternative_enabled"],"stores":stores,"units":sorted(host.units(cur,legal))}
+            return {"product_id":product,"name":master["name_zh"],"recipe_revision_id":version,"methods":{"standard":methods["standard"],"premix":methods.get("premix")},"alternative_enabled":doc["alternative_enabled"],"stores":stores,"units":sorted(host.units(cur,legal)),"source_warnings":warnings,"readiness_tokens":{s["store_id"]:self.readiness_token(cur,legal,s["store_id"],product,version) if version!=ABSENT else ABSENT for s in stores}}
     def manager_items(self,legal,q,item_type,limit):
         typ=ITEM_TYPES[item_type]
         with self.read() as (cur,host):
@@ -355,6 +363,8 @@ class KnowledgeBackend:
                     cur.execute("SELECT document FROM catalog.knowledge_recipe_revision WHERE revision_id=%s",(head,))
                     doc=cur.fetchone()[0]
                     evidence=payload["premix_confirmation"]
+                    if self.readiness_token(cur,legal,payload["store_id"],product,head)!=evidence["expected_readiness"]:
+                        fail("STALE_BASELINE","该门店预调核验已更新，请重新读取。")
                     expiry=datetime.fromisoformat(evidence["valid_until"])
                     now=datetime.now(timezone.utc)
                     if expiry.tzinfo is None or expiry<=now:fail("BAD_EXPIRY","请填写实际未来有效期。")
@@ -429,6 +439,9 @@ def publish_knowledge(d):
                 cur.execute("SELECT 1 FROM audit.knowledge_activation_event WHERE draft_id=%s AND event_type='knowledge.premix.confirmed'",(d["id"],))
                 if not cur.fetchone():
                     evidence=payload["premix_confirmation"]
+                    pg.lock(cur,'knowledge-recipe',legal,product)
+                    if KnowledgeBackend().readiness_token(cur,legal,payload["store_id"],product,payload["base_revision"])!=evidence["expected_readiness"]:
+                        fail("STALE_BASELINE","该门店预调核验已更新，旧审批不得覆盖。")
                     pg.confirm_premix(cur,verifier=reviewer,entity=legal,store=payload["store_id"],product=product,revision_id=payload["base_revision"],enabled=evidence["enabled"],valid_until=datetime.fromisoformat(evidence["valid_until"]),evidence_ref=d["id"],host=host)
             else:fail("BAD_KIND","未知知识发布类型。")
     return {"status":"KNOWLEDGE_ACTIVE","draft_id":d["id"],"revision_id":revision}
