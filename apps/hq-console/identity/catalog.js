@@ -26,7 +26,7 @@ async function recoverStoredReceipt(){
  let id;try{id=sessionStorage.getItem(receiptStorageKey(actor));}catch{return;}
  if(!id||!/^[0-9a-f]{32}$/.test(id)){recoveredRequest=null;return;}
  recoveredRequest={actor,id};
- try{const data=await call("/requests/"+id);await resolveStoredReceipt(data);}
+ try{const data=await call("/requests/"+id+"?"+new URLSearchParams({expected_actor:actor}));await resolveStoredReceipt(data);}
  catch{showRecovery("需要核对之前的提交","暂未确认结果。不要重复创建，先查询服务器记录。",[["重新核对",recoverStoredReceipt]]);}
 }
 async function resolveStoredReceipt(data){
@@ -37,7 +37,7 @@ async function resolveStoredReceipt(data){
   else say("未完成的旧提交已安全取消，可以重新编辑。");
   return;
  }
- showRecovery("上一笔提交尚未找到","可能没有到达服务器，也可能仍在传输。可再次核对；若确认不再继续，安全取消旧请求后再重建。输入内容未存入浏览器。",[["重新核对",recoverStoredReceipt],["安全取消未完成提交",async()=>{if(!recoveredRequest)return;if(!confirm("仅取消尚未生成草稿的旧请求。如果草稿已存在，系统将返回原记录，不会删除。"))return;const data=await call("/requests/"+recoveredRequest.id+"/abandon","POST",{});await resolveStoredReceipt(data);}]]);
+ showRecovery("上一笔提交尚未找到","可能没有到达服务器，也可能仍在传输。可再次核对；若确认不再继续，安全取消旧请求后再重建。输入内容未存入浏览器。",[["重新核对",recoverStoredReceipt],["安全取消未完成提交",async()=>{if(!recoveredRequest)return;if(!confirm("仅取消尚未生成草稿的旧请求。如果草稿已存在，系统将返回原记录，不会删除。"))return;const data=await call("/requests/"+recoveredRequest.id+"/abandon?"+new URLSearchParams({expected_actor:recoveredRequest.actor}),"POST",{});await resolveStoredReceipt(data);}]]);
 }
 function errorRecovery(err){
  if(pending&&(err.unknown||err.status>=500)){showRecovery("需要确认本次提交结果","输入已保留。不要重复新建草稿，核对同一次提交即可。",[["核对并继续",sendPending]]);return;}
@@ -69,7 +69,7 @@ async function recoverBaseline(){
 }
 function freezePending(value){const nodes=[...$("edit").querySelectorAll("input,textarea,select,button"),...$("productToolbar").querySelectorAll("input,select,button"),...$("saleForm").querySelectorAll("textarea,button"),...$("saleRows").querySelectorAll("button"),$("refresh"),$("prev"),$("next"),$("saleRefresh"),$("saleSearch")];for(const x of nodes){if(value){x.dataset.wasDisabled=String(x.disabled);x.disabled=true;}else if("wasDisabled" in x.dataset){x.disabled=x.dataset.wasDisabled==="true";delete x.dataset.wasDisabled;}}}
 async function sendPending(){const request=pending;if(!request||request.sending)return;request.sending=true;say("正在核对本次提交…");try{const current=await call("/status");if(current.actor!==request.actor)throw new CatalogError("必须使用最初提交的账号核对。",403,"ACTOR_CHANGED");const result=await call("/drafts","POST",request.payload);forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);closeRecovery();if(request.payload.kind==="sale"){$("saleList").value="";$("saleUnlist").value="";$("saleReason").value="";renderSaleSelection();renderSaleRows();say("销售审批已提交："+result.id+"；尚未发布。");}else{$("reason").value="";for(const x of $("fields").querySelectorAll("[data-field]"))x.dataset.original=x.value;updateCount();say("草稿已提交："+result.id+"；未生效。");}setEditing(false);showPane("approvals");try{await drafts();}catch(e){showRecovery("提交已确认","审批列表暂未加载，不要重新提交。",[["刷新审批",drafts]]);}}catch(error){if(error.unknown||error.status>=500)request.uncertain=true;if(!error.unknown&&error.status<500&&!(request.uncertain&&(error.status===401||error.status===403||error.status===0))){forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);}throw error;}finally{request.sending=false;}}
-async function submitOnce(payload){if(recoveredRequest){await recoverStoredReceipt();return;}if(pending)throw new CatalogError("请先核对上一笔提交。",0,"PENDING_RECEIPT",true);if(!globalThis.crypto?.randomUUID)throw new CatalogError("请通过正式HTTPS网页提交。");pending={actor,payload:{...payload,request_id:crypto.randomUUID().replaceAll("-","")}};rememberReceipt(actor,pending.payload.request_id);freezePending(true);await sendPending();}
+async function submitOnce(payload){if(recoveredRequest){await recoverStoredReceipt();return;}if(pending)throw new CatalogError("请先核对上一笔提交。",0,"PENDING_RECEIPT",true);if(!globalThis.crypto?.randomUUID)throw new CatalogError("请通过正式HTTPS网页提交。");pending={actor,payload:{...payload,expected_actor:actor,request_id:crypto.randomUUID().replaceAll("-","")}};rememberReceipt(actor,pending.payload.request_id);freezePending(true);await sendPending();}
 const paneButtons=[...document.querySelectorAll("[data-catalog-view]")];
 function showPane(name){
  if(window.BSVKnowledgeManager?.hasPending()&&name!=="products"){say("请先核对制作知识提交，再切换操作。",true);return;}

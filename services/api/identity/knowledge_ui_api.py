@@ -98,6 +98,7 @@ class ManagerDraft(BaseModel):
     product_id: str = Field(pattern=r"^[CPK]\d{6}$")
     base_revision: str = Field(min_length=1,max_length=120)
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    expected_actor: str | None = Field(default=None,max_length=80)
     reason: str = Field(min_length=8,max_length=500)
     alternative_enabled: StrictBool | None = None
     methods: ManagerMethods | None = None
@@ -123,6 +124,7 @@ class ManagerDecision(BaseModel):
     decision: Literal["approve","reject","release"]
     reason: str = Field(min_length=8,max_length=500)
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    expected_actor: str | None = Field(default=None,max_length=80)
     expected_status: Literal["PENDING_REVIEW","REVIEWED_NOT_PUBLISHED"]
 class PremixEvidence(Safe):
     store_confirmed: StrictBool = False
@@ -344,6 +346,7 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
     @app.post("/api/v1/hq/knowledge/drafts",include_in_schema=False)
     def manager_submit(request:Request,body:ManagerDraft):
         legal,tr=manager_actor(request,"hq.catalog.draft")
+        if body.expected_actor is not None and body.expected_actor!=tr:fail("ACTOR_CHANGED","提交账号已切换，请恢复原账号。",403)
         service=manager_service()
         checked_product(service,legal,body.product_id)
         if len(body.reason.strip())<8:fail("REASON_REQUIRED","请填写至少8个字的实际修改理由。",422)
@@ -363,7 +366,7 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
                 fail("LOCATION_EMPTY","至少填写一项实际位置。",422)
         # The bound source implements real ID validation, optimistic revision, atomic
         # request idempotency, actor/scope ownership and independent approval.
-        data=ManagerReceipt.model_validate(service.manager_submit(legal,tr,body.model_dump()))
+        data=ManagerReceipt.model_validate(service.manager_submit(legal,tr,body.model_dump(exclude={"expected_actor"})))
         if data.status!="PENDING_REVIEW" and not data.replayed:
             fail("RECEIPT_INVALID","新草稿必须先进入审核；请核对原审批结果。")
         return data.model_dump()
@@ -379,6 +382,7 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
     @app.post("/api/v1/hq/knowledge/queue/{draft_id}/decision",include_in_schema=False)
     def manager_decide(request:Request,draft_id:str,body:ManagerDecision):
         legal,tr=manager_actor(request,"hq.catalog.release.request" if body.decision=="release" else "hq.catalog.review")
+        if body.expected_actor is not None and body.expected_actor!=tr:fail("ACTOR_CHANGED","审批账号已切换，请恢复原账号。",403)
         service=manager_service()
         if not 1<=len(draft_id)<=120 or "/" in draft_id:fail("DRAFT_INVALID","请选择实际审批记录。",422)
         checked_product(service,legal,body.product_id)
@@ -390,4 +394,4 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         if row.status!=body.expected_status:fail("STALE_REVIEW","审批进度已变化，请刷新记录。",409)
         if (body.decision=="release" and row.status!="REVIEWED_NOT_PUBLISHED") or (body.decision!="release" and row.status!="PENDING_REVIEW"):
             fail("STALE_REVIEW","当前审批状态不允许该操作，请刷新记录。",409)
-        return ManagerReceipt.model_validate(service.manager_decide(legal,tr,draft_id,body.model_dump())).model_dump()
+        return ManagerReceipt.model_validate(service.manager_decide(legal,tr,draft_id,body.model_dump(exclude={"expected_actor"}))).model_dump()

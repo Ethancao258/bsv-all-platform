@@ -59,6 +59,7 @@ class Draft(BaseModel):
     fields: dict[str, str] = Field(default_factory=dict)
     reason: str = Field(min_length=8, max_length=500)
     request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    expected_actor: str | None = Field(default=None,max_length=80)
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -493,25 +494,28 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         return {"items":list_drafts(private_root(),entity)[:100]}
 
     @app.get("/api/v1/hq/catalog/requests/{request_id}", include_in_schema=False)
-    def get_request_receipt(request: Request,request_id: str):
+    def get_request_receipt(request: Request,request_id: str,expected_actor: str):
         entity,tr=actor(request,"draft")
+        if expected_actor!=tr:fail("ACTOR_CHANGED","请使用原提交账号核对。",403)
         return request_receipt(private_root(),entity,tr,request_id)
 
     @app.post("/api/v1/hq/catalog/requests/{request_id}/abandon", include_in_schema=False)
-    def abandon_request_receipt(request: Request,request_id: str):
+    def abandon_request_receipt(request: Request,request_id: str,expected_actor: str):
         entity,tr=actor(request,"draft")
+        if expected_actor!=tr:fail("ACTOR_CHANGED","请使用原提交账号核对。",403)
         return request_receipt(private_root(),entity,tr,request_id,abandon=True)
 
     @app.post("/api/v1/hq/catalog/drafts", include_in_schema=False)
     def create(request: Request, body: Draft):
         entity,tr = actor(request,"draft")
+        if body.expected_actor is not None and body.expected_actor!=tr:fail("ACTOR_CHANGED","提交账号已切换，请恢复原账号。",403)
         if body.kind=="sale":
             require_sale_action(request,entity)
         root=private_root()
         def build():
             path,digest = active_source()
             rows=rows_for(path);check_draft(body,rows,digest)
-            payload=body.model_dump(exclude_none=True)
+            payload=body.model_dump(exclude_none=True,exclude={"expected_actor"})
             if body.kind=="sale":
                 from bsv_hq_live_sale import facts
                 current=facts(rows);payload["sale_facts"]={k:current[k] for k in body.fields}
