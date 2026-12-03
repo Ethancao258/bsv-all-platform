@@ -41,7 +41,7 @@ ACTION_QUALIFICATIONS.update({
 STORE_ACTION_PREFIXES = ("pos.", "store.", "quality.", "supply.")
 ALLOWED_ACTIONS = MANAGEMENT_ACTIONS | frozenset(SUPPLY_ROLE_ACTIONS.values()) | frozenset({
     "pos.order.create", "pos.order.read", "supply.batch.read", "supply.batch.write",
-    "store.shift.read", "store.shift.write", "learning.qualified.read",
+    "store.shift.read", "store.shift.write", "store.knowledge.read", "learning.qualified.read",
     "learning.course.read", "quality.check.write", "marketing.task.write",
 })
 
