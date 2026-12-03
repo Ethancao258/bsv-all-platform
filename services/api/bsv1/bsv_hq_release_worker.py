@@ -56,6 +56,11 @@ def run_once(info):
             args=SimpleNamespace(draft_root=root,draft_id=key,approval_dir=approvals,catalog_dir=catalog,
                     rollback_archive=None,apply=True,confirm_isolated=d.get("baseline_sha256"))
             try:
+                if d.get("kind","").startswith("knowledge_"):
+                    from bsv_hq_release import read_draft
+                    from knowledge_live_backend import publish_knowledge
+                    result=publish_knowledge(read_draft(root,key))
+                    receipt(root,key,result);return result
                 if d["kind"]=="sale":
                     from bsv_catalog_live import live_enabled
                     from bsv_hq_live_sale import execute_sale,archive_for_projection

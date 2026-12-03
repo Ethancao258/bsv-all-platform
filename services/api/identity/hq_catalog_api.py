@@ -302,7 +302,7 @@ def list_drafts(root, entity):
             receipt=root/(file.stem+".release.json")
             if receipt.is_file() and not receipt.is_symlink():
                 result=json.loads(receipt.read_text(encoding="utf-8"))
-                if result.get("draft_id")==data["id"] and result.get("status") in {"RAW_REVISION_ACTIVE","SALE_ACTIVE","RELEASE_BLOCKED","RELEASE_RECONCILIATION_REQUIRED"}:
+                if result.get("draft_id")==data["id"] and result.get("status") in {"RAW_REVISION_ACTIVE","SALE_ACTIVE","RELEASE_BLOCKED","RELEASE_RECONCILIATION_REQUIRED","KNOWLEDGE_ACTIVE"}:
                     data["release_result"]=result
                     data["status"]=result["status"]
             output.append(data)
@@ -321,6 +321,8 @@ def review_draft(root, key, entity, actor, body, active):
         data = json.loads(file.read_text(encoding="utf-8"))
         if data.get("legal_entity") != entity:
             fail("NOT_FOUND", "未找到草稿。", 404)
+        if data.get("kind","").startswith("knowledge_"):
+            fail("KNOWLEDGE_ROUTE_REQUIRED","请在制作知识审批中处理。",403)
         if data["created_by"] == actor:
             fail("SEPARATION_OF_DUTIES", "不得审核本人提交的草稿。", 403)
         if data["status"] != "PENDING_REVIEW":
@@ -491,7 +493,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             if exc.status != 403:
                 raise
             entity,_ = actor(request,"review")
-        return {"items":list_drafts(private_root(),entity)[:100]}
+        return {"items":[x for x in list_drafts(private_root(),entity) if not x["kind"].startswith("knowledge_")][:100]}
 
     @app.get("/api/v1/hq/catalog/requests/{request_id}", include_in_schema=False)
     def get_request_receipt(request: Request,request_id: str,expected_actor: str):
@@ -594,6 +596,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             d=json.loads(file.read_text(encoding="utf-8"))
             if d.get("legal_entity")!=entity:fail("NOT_FOUND","未找到草稿。",404)
             if d.get("reviewed_by")!=tr or tr==d["created_by"]:fail("REVIEWER_REQUIRED","须由独立审核人申请发布。",403)
+            if d.get("kind","").startswith("knowledge_"):fail("KNOWLEDGE_ROUTE_REQUIRED","请在制作知识审批中处理。",403)
             if d["status"]=="RELEASE_REQUESTED":return d
             if d["kind"]=="sale":require_sale_action(request,entity)
             expected="REVIEWED_NOT_PUBLISHED" if d["kind"] in {"rollback","sale"} else "VERIFIED_PACKAGE_NOT_PUBLISHED"

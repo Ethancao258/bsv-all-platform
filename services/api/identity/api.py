@@ -840,3 +840,8 @@ install_catalog_routes(app, router, settings, grant_guard, person_for_subject, H
 # Shared staff product knowledge: source adapter must be bound explicitly by C.
 from .knowledge_ui_api import install_knowledge_ui
 install_knowledge_ui(app,router,settings,current_session,grant_guard,WEB,HQ)
+# The recovered original source is part of this release, not an external plugin.
+from bsv_catalog_live import live_enabled as knowledge_live_enabled
+if knowledge_live_enabled() and os.getenv("BSV_KNOWLEDGE_ENABLE")=="1":
+    from knowledge_live_backend import KnowledgeBackend
+    app.state.bsv_knowledge_backend=KnowledgeBackend()

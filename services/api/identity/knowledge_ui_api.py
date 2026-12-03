@@ -13,6 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, StrictBool
 from sqlalchemy import select
 from domains.workforce.identity.models import Grant
 from domains.workforce.identity.core import person_for_subject, has_action
+from knowledge_core import KnowledgeError
+from datetime import datetime
 
 ACTION = "store.knowledge.read"
 def fail(code, message, status=503):
@@ -53,10 +55,16 @@ class Input(Safe):
     name: str = Field(min_length=1,max_length=200)
     quantity: str = Field(default="",max_length=40)
     unit: str = Field(default="",max_length=40)
+    role: Literal["ingredient","tool","garnish","consumable"] | None = None
+    note: str = Field(default="",max_length=1000)
     location: Location | None = None
+class StepMetadata(Safe):
+    duration_sec: int | None = Field(default=None,ge=0,le=86400)
+    image_ref: str | None = Field(default=None,max_length=128)
 class Method(Safe):
     inputs: list[Input] = Field(default_factory=list,max_length=150)
     steps: list[str] = Field(default_factory=list,max_length=100)
+    step_metadata: list[StepMetadata] = Field(default_factory=list,max_length=100)
     glassware: str = ""
     notes: str = ""
 class Methods(Safe):
@@ -68,9 +76,13 @@ class ManagerInput(Safe):
     name: str = Field(default="",max_length=200)
     quantity: str = Field(default="",max_length=40)
     unit: str = Field(default="",max_length=40)
+    role: Literal["ingredient","tool","garnish","consumable"] | None = None
+    note: str = Field(default="",max_length=1000)
 class ManagerMethod(Safe):
     inputs: list[ManagerInput] = Field(default_factory=list,max_length=150)
     steps: list[Annotated[str, Field(max_length=4000)]] = Field(default_factory=list,max_length=100)
+    step_metadata: list[StepMetadata] = Field(default_factory=list,max_length=100)
+    image_refs: list[str] = Field(default_factory=list,max_length=20)
     glassware: str = Field(default="",max_length=200)
     notes: str = Field(default="",max_length=4000)
 class ManagerMethods(Safe):
@@ -83,6 +95,11 @@ class ManagerProduct(Safe):
     methods: ManagerMethods
     alternative_enabled: StrictBool = False
     stores: list[Scope] = Field(default_factory=list,max_length=200)
+    units: list[str] = Field(default_factory=list,max_length=200)
+class LocationPath(Safe):
+    path: list[Annotated[str,Field(min_length=1,max_length=120)]] = Field(min_length=1,max_length=8)
+    note: str | None = Field(default=None,max_length=500)
+    photo_ref: str | None = Field(default=None,max_length=128)
 class ManagerLocation(Safe):
     revision_id: str = Field(min_length=1,max_length=120)
     area: str = Field(default="",max_length=120)
@@ -92,9 +109,21 @@ class ManagerLocation(Safe):
     drawer: str = Field(default="",max_length=80)
     direction: str = Field(default="",max_length=80)
     note: str = Field(default="",max_length=500)
+    existing_locations: list[LocationPath] = Field(default_factory=list,max_length=10)
+    replacement_locations: list[LocationPath] | None = Field(default=None,max_length=10)
+class PremixBatch(Safe):
+    item_id: str = Field(pattern=r"^P\d{6}$")
+    batch: str = Field(min_length=1,max_length=100)
+    label: str = Field(min_length=1,max_length=200)
+    expires_at: datetime
+    storage_checked: StrictBool
+class PremixConfirmation(Safe):
+    enabled: StrictBool
+    valid_until: datetime
+    batches: list[PremixBatch] = Field(default_factory=list,max_length=100)
 class ManagerDraft(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["recipe","location"]
+    kind: Literal["recipe","location","premix"]
     product_id: str = Field(pattern=r"^[CPK]\d{6}$")
     base_revision: str = Field(min_length=1,max_length=120)
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
@@ -106,12 +135,13 @@ class ManagerDraft(BaseModel):
     item_type: Literal["material","semifinished","asset","consumable"] | None = None
     item_id: str | None = Field(default=None,max_length=100)
     location: ManagerLocation | None = None
+    premix_confirmation: PremixConfirmation | None = None
 class ManagerReceipt(Safe):
     draft_id: str = Field(min_length=1,max_length=120)
     replayed: StrictBool = False
     status: Literal["PENDING_REVIEW","REVIEWED_NOT_PUBLISHED","RELEASE_REQUESTED","ACTIVE","REJECTED","BLOCKED"]
 class ManagerQueueItem(ManagerReceipt):
-    kind: Literal["recipe","location"]
+    kind: Literal["recipe","location","premix"]
     label: str
     summary: str
     reason: str
@@ -126,6 +156,7 @@ class ManagerDecision(BaseModel):
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     expected_actor: str | None = Field(default=None,max_length=80)
     expected_status: Literal["PENDING_REVIEW","REVIEWED_NOT_PUBLISHED"]
+    physical_evidence: str = Field(default="",max_length=1000)
 class PremixEvidence(Safe):
     store_confirmed: StrictBool = False
     label_valid: StrictBool = False
@@ -157,7 +188,7 @@ def validate_manager_methods(body):
         for i,step in enumerate(method.steps,1):
             if not step.strip():fail("EMPTY_STEP",f"{label}第{i}步为空，请填写或移除。",422)
         for i,item in enumerate(method.inputs,1):
-            key=(item.item_type,item.item_id)
+            key=(item.item_id,item.role or {"asset":"tool","consumable":"consumable"}.get(item.item_type,"ingredient"))
             if key in seen:fail("DUPLICATE_INPUT",f"{label}第{i}项物品重复，请核对合并数量。",422)
             seen.add(key)
             q=item.quantity.strip()
@@ -168,7 +199,7 @@ def validate_manager_methods(body):
                     if q.lower() in {"nan","inf","infinity","+inf","-inf"}:fail("INVALID_AMOUNT",f"{label}第{i}项数量无效。",422)
                 else:
                     if not value.is_finite() or value<=0:fail("INVALID_AMOUNT",f"{label}第{i}项数量须为正数。",422)
-                if not item.unit.strip() and item.item_type in {"material","semifinished"}:fail("UNIT_REQUIRED",f"{label}第{i}项请填写实际单位。",422)
+                if q not in {"适量","按步骤"} and not item.unit.strip() and item.item_type in {"material","semifinished"}:fail("UNIT_REQUIRED",f"{label}第{i}项请填写实际单位。",422)
 
 def sanitize_detail(raw, legal, store, product_id):
     # Never send arbitrary source fields (costs, suppliers, proof, internal IDs).
@@ -217,6 +248,11 @@ def sanitize_detail(raw, legal, store, product_id):
     return result
 
 def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq):
+    from fastapi.responses import JSONResponse
+    @app.exception_handler(KnowledgeError)
+    def knowledge_error(request,exc):
+        status=403 if exc.code in {"FORBIDDEN","STORE_FORBIDDEN"} else 404 if exc.code in {"NOT_APPROVED","UNKNOWN_PRODUCT","PHOTO_MISSING"} else 503 if exc.code in {"SCOPE_UNCONFIRMED","SOURCE_UNAVAILABLE"} else 409 if exc.code.startswith("STALE") or exc.code in {"REVIEW_REQUIRED","IDEMPOTENCY_CONFLICT"} else 422
+        return JSONResponse(status_code=status,content={"detail":{"code":exc.code,"message":str(exc)}},headers={"Cache-Control":"no-store"})
     def backend():
         value=getattr(app.state,"bsv_knowledge_backend",None)
         if value is None:
@@ -224,11 +260,14 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         return value
     def authorized(request,legal,store):
         with router.session() as db:
-            grant_guard(request,db,ACTION,legal,store)
+            subject=grant_guard(request,db,ACTION,legal,store)
+            person=person_for_subject(db,subject)
+            if not person:fail("KNOWLEDGE_FORBIDDEN","员工身份未确认。",403)
+            tr=person.tr_code
         service=backend()
         if not service.store_name(legal,store):
             fail("STORE_UNCONFIRMED","该门店的制作资料归属尚未确认。",403)
-        return service
+        return service,tr
     @app.get("/staff/knowledge",include_in_schema=False)
     def page():
         return FileResponse(web/"knowledge.html")
@@ -257,7 +296,7 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
     @app.get("/api/v1/knowledge/search",include_in_schema=False)
     def search(request:Request,legal_entity_id:str,store_id:str,q:str="",kind:Literal["ALL","C","P","K"]="ALL",offset:int=0):
         if len(q)>100 or not 0<=offset<=100000:fail("BAD_QUERY","请缩短搜索词或重新查询。",422)
-        service=authorized(request,legal_entity_id,store_id)
+        service,_=authorized(request,legal_entity_id,store_id)
         try:
             raw=service.search(legal_entity_id,store_id,q,kind,offset,50)
             if not isinstance(raw,dict) or not isinstance(raw.get("items"),list) or any(not isinstance(x,dict) or x.get("approved") is not True for x in raw["items"]):
@@ -272,13 +311,13 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
     def detail(request:Request,legal_entity_id:str,store_id:str,product_id:str):
         import re
         if not re.fullmatch(r"[CPK]\d{6}",product_id):fail("BAD_PRODUCT","请选择实际商品。",422)
-        service=authorized(request,legal_entity_id,store_id)
-        return sanitize_detail(service.detail(legal_entity_id,store_id,product_id),legal_entity_id,store_id,product_id)
+        service,tr=authorized(request,legal_entity_id,store_id)
+        return sanitize_detail(service.detail(legal_entity_id,store_id,product_id,actor=tr),legal_entity_id,store_id,product_id)
     @app.get("/api/v1/knowledge/photo",include_in_schema=False)
     def photo(request:Request,legal_entity_id:str,store_id:str,product_id:str):
         approved=detail(request,legal_entity_id,store_id,product_id)
         if not approved["has_photo"]:fail("PHOTO_MISSING","暂无已确认出品图。",404)
-        service=authorized(request,legal_entity_id,store_id)
+        service,_=authorized(request,legal_entity_id,store_id)
         content,mime=service.photo(legal_entity_id,store_id,product_id,approved["recipe_revision_id"])
         if mime not in {"image/jpeg","image/png","image/webp"} or not isinstance(content,bytes) or not 0<len(content)<=5*1024*1024:
             fail("PHOTO_MISSING","出品图暂不可读取。",404)
@@ -351,22 +390,27 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         checked_product(service,legal,body.product_id)
         if len(body.reason.strip())<8:fail("REASON_REQUIRED","请填写至少8个字的实际修改理由。",422)
         if body.kind=="recipe":
-            if body.methods is None or body.alternative_enabled is None or any(v is not None for v in (body.store_id,body.item_type,body.item_id,body.location)):
+            if body.methods is None or body.alternative_enabled is None or any(v is not None for v in (body.store_id,body.item_type,body.item_id,body.location,body.premix_confirmation)):
                 fail("RECIPE_FIELDS","请选择完整制作标准及替代开关。",422)
             validate_manager_methods(body)
             if body.product_id.startswith(("C","P")) and not any(s.strip() for s in body.methods.standard.steps):fail("RECIPE_STEPS","请填写至少一个标准制作步骤。",422)
             if body.alternative_enabled and (not body.methods.premix or not any(s.strip() for s in body.methods.premix.steps)):
                 fail("PREMIX_STEPS","开启替代做法前，请先填写实际制作步骤。",422)
-        else:
+        elif body.kind=="location":
             if not all((body.store_id,body.item_type,body.item_id,body.location)) or body.methods is not None or body.alternative_enabled is not None:
                 fail("LOCATION_FIELDS","请选择门店和物品，填写位置。",422)
             if not service.store_name(legal,body.store_id):fail("STORE_UNCONFIRMED","该门店不在已确认范围。",403)
             if body.location.revision_id!=body.base_revision:fail("STALE_BASELINE","位置版本不一致。",409)
-            if not any(v.strip() for k,v in body.location.model_dump().items() if k!="revision_id"):
-                fail("LOCATION_EMPTY","至少填写一项实际位置。",422)
+            if body.premix_confirmation is not None:fail("LOCATION_FIELDS","位置不能同时变更预调状态。",422)
+            if body.location.replacement_locations is None and not any(v.strip() for k,v in body.location.model_dump().items() if k in {"area","station","cabinet","level","drawer","direction","note"}):
+                fail("LOCATION_EMPTY","至少填写一项实际位置，或明确选择清空。",422)
+        else:
+            if not body.store_id or body.premix_confirmation is None or any(v is not None for v in (body.methods,body.alternative_enabled,body.item_type,body.item_id,body.location)):
+                fail("PREMIX_FIELDS","请选择门店并填写实际预调核验。",422)
+            if not service.store_name(legal,body.store_id):fail("STORE_UNCONFIRMED","门店不在已确认范围。",403)
         # The bound source implements real ID validation, optimistic revision, atomic
         # request idempotency, actor/scope ownership and independent approval.
-        data=ManagerReceipt.model_validate(service.manager_submit(legal,tr,body.model_dump(exclude={"expected_actor"})))
+        data=ManagerReceipt.model_validate(service.manager_submit(legal,tr,body.model_dump(mode="json",exclude={"expected_actor"})))
         if data.status!="PENDING_REVIEW" and not data.replayed:
             fail("RECEIPT_INVALID","新草稿必须先进入审核；请核对原审批结果。")
         return data.model_dump()
@@ -394,4 +438,4 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
         if row.status!=body.expected_status:fail("STALE_REVIEW","审批进度已变化，请刷新记录。",409)
         if (body.decision=="release" and row.status!="REVIEWED_NOT_PUBLISHED") or (body.decision!="release" and row.status!="PENDING_REVIEW"):
             fail("STALE_REVIEW","当前审批状态不允许该操作，请刷新记录。",409)
-        return ManagerReceipt.model_validate(service.manager_decide(legal,tr,draft_id,body.model_dump(exclude={"expected_actor"}))).model_dump()
+        return ManagerReceipt.model_validate(service.manager_decide(legal,tr,draft_id,body.model_dump(mode="json",exclude={"expected_actor"}))).model_dump()

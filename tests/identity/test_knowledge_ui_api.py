@@ -20,7 +20,7 @@ def test_staff_transport_uses_real_session_and_scope(monkeypatch,client):
     class Adapter:
         def store_name(self,legal,store):return "fixture shop" if (legal,store)==("DEMO_LEGAL","BSVT") else None
         def search(self,legal,store,q,kind,offset,limit):return {"source_sha256":"a"*64,"total":1,"items":[{"product_id":"C000001","name":"fixture","approved":True,"cost":50}]}
-        def detail(self,legal,store,product):return raw()
+        def detail(self,legal,store,product,*,actor):return raw()
     monkeypatch.setattr(app.state,"bsv_knowledge_backend",Adapter(),raising=False)
     assert client.get("/api/v1/knowledge/context").status_code==401
     user,one,two,tr,_=create_person("knowledge-http")
