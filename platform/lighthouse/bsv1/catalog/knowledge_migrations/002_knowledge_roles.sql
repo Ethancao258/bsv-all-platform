@@ -27,4 +27,5 @@ GRANT SELECT(recipe_text,prep_steps_full,package_qty,package_unit,shelf_life,sto
 GRANT SELECT(identity_role,spec_qty,spec_unit,review_status,operating_status,store_id) ON catalog.material TO bsv_catalog_confidential_reader;
 GRANT SELECT(approval_status_raw,business_approval_status,bundle_contents,execution_condition) ON catalog.bundle TO bsv_catalog_confidential_reader;
 GRANT SELECT(input_qty,input_unit,recipe_text_step,prep_steps_full_step,prep_duration_sec,output_note_extra,review_status,_excel_row) ON catalog.recipe_step TO bsv_catalog_confidential_reader;
+GRANT SELECT(slot_bundle_id,slot_number,slot_name,quantity,selection_rule,candidate_product_id,fulfillment_constraint,slot_row_id,_source_sha256) ON catalog.bundle_slot TO bsv_catalog_confidential_reader;
 COMMIT;

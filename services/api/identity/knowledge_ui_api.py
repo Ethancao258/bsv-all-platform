@@ -166,10 +166,14 @@ class PremixEvidence(Safe):
     batch_valid: StrictBool = False
     expiry_valid: StrictBool = False
     method_approved: StrictBool = False
+class SlotChoice(Item):
+    product_id: str = Field(pattern=r"^[CM]\d{6}$")
 class Slot(Safe):
     name: str
     quantity: str = ""
-    choices: list[Item] = Field(default_factory=list,max_length=100)
+    selection_rule: str = ""
+    fulfillment_constraint: str = ""
+    choices: list[SlotChoice] = Field(default_factory=list,max_length=100)
 class Detail(Item):
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     recipe_revision_id: str = Field(min_length=1,max_length=120)

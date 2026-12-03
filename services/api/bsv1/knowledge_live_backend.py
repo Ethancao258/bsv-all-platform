@@ -66,6 +66,7 @@ class Host:
     def __init__(self,scope,approval=None):
         self.scope=scope
         self.approval=approval
+        self.store=None
     def require_entity(self,entity):
         if entity!=self.scope["legal_entity_id"]:fail("FORBIDDEN","法人范围不一致。")
     def active(self,cur):
@@ -90,11 +91,13 @@ class Host:
         cur.execute("SELECT store_name_zh FROM core.store WHERE store_id=%s AND _source_sha256=%s",(store,self.active(cur)))
         row=cur.fetchone()
         if not row or not row[0]:fail("STORE_FORBIDDEN","门店不在实际目录。")
+        self.store=store
         return row[0]
     def resolve_item(self,cur,entity,typ,ref):
         if typ not in ("M","P") or not isinstance(ref,str) or not ref.startswith(typ):return None
         row=self.master(cur,entity,ref)
         if not row:return None
+        if typ=="M" and self.store and row.get("store_id") not in (None,"",self.store):return None
         if typ=="P" and row["content_review_status"] not in APPROVED:return None
         if typ=="M" and (row["review_status"] not in APPROVED or row["operating_status"] in {"停用","退役","报废","已报废"}):return None
         return {"name":row["name_zh"],"unit":row.get("package_unit") or row.get("spec_unit") or ""}
@@ -110,6 +113,7 @@ class Host:
             for row in cur.fetchall():
                 v=dict(zip(fields,row[1:]))
                 if not v["name_zh"]:continue
+                if typ=="M" and self.store and v.get("store_id") not in (None,"",self.store):continue
                 if typ=="P" and v["content_review_status"] not in APPROVED:continue
                 if typ=="M" and (v["review_status"] not in APPROVED or v["operating_status"] in {"停用","退役","报废","已报废"}):continue
                 result[(typ,row[0])]={"name":v["name_zh"],"unit":v.get("package_unit") or v.get("spec_unit") or ""}
@@ -231,16 +235,44 @@ class KnowledgeBackend:
         except KnowledgeError as exc:
             if exc.code in {"STORE_FORBIDDEN","FORBIDDEN"}:return None
             raise
+    def bundle_slots(self,cur,host,legal,product):
+        master=host.require_product(cur,legal,product)
+        if master["approval_status_raw"] not in APPROVED or master["business_approval_status"] not in APPROVED:
+            fail("NOT_APPROVED","套餐尚未完成业务和资料审批。")
+        cur.execute("SELECT slot_number,slot_name,quantity,selection_rule,candidate_product_id,fulfillment_constraint FROM catalog.bundle_slot WHERE slot_bundle_id=%s AND _source_sha256=%s ORDER BY slot_number,slot_row_id",(product,host.active(cur)))
+        groups={}
+        for number,name,quantity,rule,ref,constraint in cur.fetchall():
+            if number is None or not name or quantity is None or quantity<=0 or not ref or ref[0] not in "CM":
+                fail("REVIEW_REQUIRED","套餐槽位关联或数量不完整。")
+            current=host.master(cur,legal,ref)
+            if not current:fail("REVIEW_REQUIRED","套餐候选商品已失效。")
+            if ref.startswith("M") and not host.resolve_item(cur,legal,"M",ref):fail("REVIEW_REQUIRED","套餐物品未核准。")
+            if ref.startswith("C") and current["content_review_status"] not in APPROVED and not pg.recipe_head(cur,legal,ref):
+                fail("REVIEW_REQUIRED","套餐候选成品未核准。")
+            key=number
+            value=groups.setdefault(key,{"name":name,"quantity":str(quantity),"selection_rule":rule or "","fulfillment_constraint":constraint or "","choices":[]})
+            if (name,str(quantity),rule or "",constraint or "")!=(value["name"],value["quantity"],value["selection_rule"],value["fulfillment_constraint"]):
+                fail("REVIEW_REQUIRED","同一套餐槽位的数量或规则冲突。")
+            if any(x["product_id"]==ref for x in value["choices"]):fail("REVIEW_REQUIRED","套餐槽位候选重复。")
+            value["choices"].append({"product_id":ref,"name":current["name_zh"],"approved":True})
+        if not groups:fail("NOT_APPROVED","套餐尚未维护结构化槽位。")
+        return list(groups.values())
     def search(self,legal,store,q,kind,offset,limit):
         with self.read() as (cur,host):
             host.require_store(cur,legal,store);sha=host.active(cur)
             cur.execute("SELECT product_id FROM catalog.knowledge_recipe_head WHERE legal_entity_id=%s ORDER BY product_id",(legal,))
             ids=[row[0] for row in cur.fetchall()]
+            if kind in ("ALL","K"):
+                cur.execute("SELECT bundle_id FROM catalog.bundle WHERE _source_sha256=%s AND approval_status_raw=ANY(%s) AND business_approval_status=ANY(%s)",(sha,list(APPROVED),list(APPROVED)))
+                ids=sorted(set(ids+[row[0] for row in cur.fetchall()]))
             items=[]
             for ref in ids:
                 if kind!="ALL" and not ref.startswith(kind):continue
                 master=host.master(cur,legal,ref)
                 if not master:continue
+                if ref.startswith("K"):
+                    try:self.bundle_slots(cur,host,legal,ref)
+                    except KnowledgeError:continue
                 name=master["name_zh"];en=master.get("name_en") or "";cat=master.get("category_l1") or ""
                 if q.casefold() not in " ".join((ref,name,en,cat)).casefold():continue
                 items.append({"product_id":ref,"name":name,"english_name":en,"category":cat,"approved":True})
@@ -248,6 +280,13 @@ class KnowledgeBackend:
     def detail(self,legal,store,product,*,actor):
         with self.read() as (cur,host):
             master=host.require_product(cur,legal,product)
+            host.require_store(cur,legal,store)
+            if product.startswith("K"):
+                slots=self.bundle_slots(cur,host,legal,product)
+                return {"product_id":product,"name":master["name_zh"],"category":master.get("category_l1") or "",
+                    "approved":True,"source_sha256":host.active(cur),"recipe_revision_id":"K-"+digest(slots),
+                    "methods":{"standard":{"inputs":[],"steps":[],"notes":master.get("execution_condition") or ""},"premix":None},
+                    "alternative_enabled":False,"slots":slots,"has_photo":False}
             access=Access(actor,legal,frozenset({store}),frozenset({"knowledge.read"}))
             value=pg.read_staff(cur,access=access,entity=legal,store=store,product=product,host=host)
             methods={};allowed=False
