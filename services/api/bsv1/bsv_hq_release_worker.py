@@ -78,6 +78,14 @@ def run_once(info):
                     args.rollback_archive=Path(archive)
                 return execute(args)
             except Exception as exc:
+                if d.get("kind","").startswith("knowledge_"):
+                    try:
+                        from bsv_catalog_import import _connect
+                        with _connect() as conn,conn.cursor() as cur:
+                            cur.execute("SELECT 1 FROM audit.knowledge_activation_event WHERE draft_id=%s",(key,))
+                            if cur.fetchone():return {"status":"KNOWLEDGE_RETRY_PENDING","draft_id":key,"error_type":type(exc).__name__}
+                    except Exception:
+                        return {"status":"KNOWLEDGE_STATE_UNAVAILABLE","draft_id":key,"error_type":type(exc).__name__}
                 if d.get("kind")=="sale":
                     try:
                         from bsv_hq_live_sale import sale_record_state

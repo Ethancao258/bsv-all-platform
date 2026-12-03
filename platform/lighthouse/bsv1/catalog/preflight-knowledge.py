@@ -15,6 +15,8 @@ FILES=(
     "services/api/bsv1/knowledge_core.py",
     "services/api/bsv1/pg_adapter.py",
     "services/api/bsv1/knowledge_live_backend.py",
+    "services/api/bsv1/knowledge_migration.py",
+    "tests/bsv1/test_catalog_pg17.py",
     "services/api/bsv1/bsv_hq_release_worker.py",
     "platform/lighthouse/bsv1/catalog/knowledge_migrations/001_knowledge.sql",
     "platform/lighthouse/bsv1/catalog/knowledge_migrations/002_knowledge_roles.sql",

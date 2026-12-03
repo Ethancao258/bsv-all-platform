@@ -429,6 +429,12 @@ def publish_knowledge(d):
         require_live_layout(conn)
         with conn.cursor() as cur:
             cur.execute("LOCK TABLE catalog.active_content IN SHARE MODE")
+            cur.execute("SELECT event_type,legal_entity_id,actor,evidence FROM audit.knowledge_activation_event WHERE draft_id=%s",(d["id"],))
+            previous=cur.fetchone()
+            if previous:
+                if previous[1]!=legal or previous[2]!=d["reviewed_by"] or previous[3].get("request")!=payload:
+                    fail("IDEMPOTENCY_CONFLICT","历史审批回执与本次申请不一致。")
+                return {"status":"KNOWLEDGE_ACTIVE","draft_id":d["id"],"revision_id":revision,"replayed":True}
             if d["kind"]=="knowledge_recipe":
                 pg.publish_recipe(cur,author=author,reviewer=reviewer,entity=legal,product=product,document=d["document"],revision_id=revision,expected_head=parse_head(payload["base_revision"]),source_sha=d["baseline_sha256"],dependency_sha=d["dependency_sha256"],approval_ref=d["id"],host=host)
             elif d["kind"]=="knowledge_location":
