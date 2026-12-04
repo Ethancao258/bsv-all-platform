@@ -39,6 +39,10 @@ def create():
         else:
             cur.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION PASSWORD {}").format(sql.Identifier(ROLE),sql.Literal(cfg["db_password"])))
             cur.execute(sql.SQL("COMMENT ON ROLE {} IS 'BSV recipe desk scoped role v1'").format(sql.Identifier(ROLE)))
+        cur.execute("SELECT to_regclass('catalog.recipe_desk_revision')")
+        if cur.fetchone()[0]:
+            cur.execute("SELECT obj_description('catalog.recipe_desk_revision'::regclass,'pg_class')")
+            if cur.fetchone()[0]!="BSV recipe desk operating revisions v1":raise RuntimeError("existing table ownership not established")
         cur.execute("""CREATE TABLE IF NOT EXISTS catalog.recipe_desk_revision(
             revision_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
             product_id text NOT NULL CHECK(product_id ~ '^[CP][0-9]{6}$'),
@@ -48,6 +52,7 @@ def create():
             published_by text NOT NULL CHECK(published_by='recipe-admin'),
             published_at timestamptz NOT NULL DEFAULT now()
         )""")
+        cur.execute("COMMENT ON TABLE catalog.recipe_desk_revision IS 'BSV recipe desk operating revisions v1'")
         cur.execute("CREATE INDEX IF NOT EXISTS recipe_desk_product_revision ON catalog.recipe_desk_revision(product_id,revision_id DESC)")
         cur.execute("REVOKE ALL ON catalog.recipe_desk_revision FROM PUBLIC")
         cur.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(DB),sql.Identifier(ROLE)))
@@ -72,20 +77,25 @@ def root():
     dsn=None
     for host in (SOCKET,"127.0.0.1"):
         candidate=psycopg.conninfo.make_conninfo(host=host,port=PORT,dbname=DB,user=ROLE,password=cfg["db_password"])
-        try:
-            with psycopg.connect(candidate,connect_timeout=3) as c,c.cursor() as cur:
-                cur.execute("SELECT current_database(),current_user")
-                if cur.fetchone()!=(DB,ROLE):raise RuntimeError("wrong role")
-                cur.execute("SELECT count(*) FROM catalog.active_content")
-                cur.execute("SELECT has_column_privilege(current_user,'catalog.material','purchase_price_raw','SELECT'),has_table_privilege(current_user,'catalog.product','UPDATE'),has_table_privilege(current_user,'catalog.recipe_desk_revision','DELETE')")
-                if any(cur.fetchone()):raise RuntimeError("unexpected broad DB permission")
-            dsn=candidate;break
-        except psycopg.OperationalError:continue
-    if not dsn:raise RuntimeError("scoped role cannot connect; do not change PG HBA blindly")
+        proc=subprocess.run(["runuser","-u","bsv_recipe_desk","--",sys.executable,__file__,"probe"],input=candidate,text=True,capture_output=True)
+        if proc.returncode==0:dsn=candidate;break
+        if "PERMISSION_INVARIANT" in proc.stdout:raise RuntimeError("unexpected broad DB permission")
+    if not dsn:raise RuntimeError("scoped service account cannot connect; do not change PG HBA blindly")
     ac={"read":account(cfg["reader_username"],cfg["reader_password"]),"admin":account(cfg["admin_username"],cfg["admin_password"])}
     def quote(s):return '"'+s.replace("\\","\\\\").replace('"','\\"')+'"'
     write_private(ROOT/"service.env","BSV_RECIPE_DSN="+quote(dsn)+"\nBSV_RECIPE_ACCOUNTS="+quote(json.dumps(ac,separators=(",",":")))+"\nBSV_RECIPE_CSRF="+quote(cfg["csrf"])+"\n")
     print("RECIPE_DB_READY (credentials stored locally, not printed)")
+def probe():
+    try:
+        with psycopg.connect(sys.stdin.read(),connect_timeout=3) as c,c.cursor() as cur:
+            cur.execute("SELECT current_database(),current_user")
+            if cur.fetchone()!=(DB,ROLE):raise RuntimeError("wrong role")
+            cur.execute("SELECT count(*) FROM catalog.active_content")
+            cur.execute("SELECT has_column_privilege(current_user,'catalog.material','purchase_price_raw','SELECT'),has_table_privilege(current_user,'catalog.product','UPDATE'),has_table_privilege(current_user,'catalog.recipe_desk_revision','DELETE'),has_table_privilege(current_user,'catalog.recipe_desk_revision','UPDATE')")
+            if any(cur.fetchone()):raise RuntimeError("unexpected broad DB permission")
+    except RuntimeError:
+        print("PERMISSION_INVARIANT");raise
 if __name__=="__main__":
     if len(sys.argv)>1 and sys.argv[1]=="pg":create()
+    elif len(sys.argv)>1 and sys.argv[1]=="probe":probe()
     else:root()

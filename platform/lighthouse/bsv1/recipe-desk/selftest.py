@@ -1,0 +1,54 @@
+"""Fast isolated checks, no network and no business DB writes."""
+import unittest,os,json,base64,io
+from unittest.mock import patch
+from urllib.parse import urlencode
+from contextlib import contextmanager
+import recipe_desk as a
+from decimal import Decimal
+
+class Cursor:
+    def __enter__(self):return self
+    def __exit__(self,*args):pass
+    def execute(self,*args):pass
+class Conn:
+    def __enter__(self):return self
+    def __exit__(self,*args):pass
+    def cursor(self):return Cursor()
+    def commit(self):pass
+class Tests(unittest.TestCase):
+    def setUp(self):
+        os.environ["BSV_RECIPE_ACCOUNTS"]=json.dumps({"read":a.account("reviewer1","staff-pass"),"admin":a.account("recipe-admin","admin-pass")})
+        os.environ["BSV_RECIPE_CSRF"]="test"
+        self.row={"id":"C000001","name":"测试示例","en":"","recipe_text":"原始制作资料","prep_steps_full":"步骤","glassware":"杯","method":"方法","notes":"","allergen":"","rows":[],"digest":"d"*64}
+    def req(self,path="/recipes/",mode=None,method="GET",query="",form=None,origin=a.ORIGIN):
+        data=urlencode(form or {}).encode()
+        env={"PATH_INFO":path,"REQUEST_METHOD":method,"QUERY_STRING":query,"CONTENT_LENGTH":str(len(data)),"wsgi.input":io.BytesIO(data),"HTTP_ORIGIN":origin}
+        if mode:env["HTTP_AUTHORIZATION"]="Basic "+base64.b64encode(mode.encode()).decode()
+        response=[]
+        body=b"".join(a.app(env,lambda status,headers:response.append((status,headers)))).decode()
+        return response[0][0],body
+    def test_auth(self):
+        self.assertTrue(a.auth("Basic "+base64.b64encode(b"reviewer1:staff-pass").decode(),"read"))
+        self.assertEqual(self.req()[0],"401 Unauthorized")
+        self.assertEqual(self.req("/recipes/manage/","reviewer1:staff-pass")[0],"401 Unauthorized")
+        self.assertEqual(self.req(mode="reviewer1:staff-pass",method="POST")[0],"405 Method Not Allowed")
+    def test_source_and_published(self):
+        with patch.object(a,"conn",return_value=Conn()),patch.object(a,"current",return_value="a"*64),patch.object(a,"recipe",return_value=self.row),patch.object(a,"latest",return_value=None):
+            code,body=self.req(mode="reviewer1:staff-pass",query="id=C000001&store=BSVT")
+            self.assertEqual(code,"200 OK");self.assertIn("尚未由总部",body);self.assertIn("通州",body);self.assertNotIn("保存并发布",body)
+        with patch.object(a,"conn",return_value=Conn()),patch.object(a,"current",return_value="a"*64),patch.object(a,"recipe",return_value=self.row),patch.object(a,"latest",return_value={"revision_id":5,"source_digest":"d"*64,"instructions":"真实说明<script>"}):
+            code,body=self.req(mode="reviewer1:staff-pass",query="id=C000001")
+            self.assertIn("已发布营业制作说明 · V5",body);self.assertIn("&lt;script&gt;",body)
+    def test_admin_publish(self):
+        form={"id":"C000001","source":"a"*64,"digest":"d"*64,"expected":"0","csrf":a.token(),"instructions":"测试说明","confirm":"yes"}
+        with patch.object(a,"conn",return_value=Conn()),patch.object(a,"current",return_value="a"*64),patch.object(a,"publish",return_value=1) as publish:
+            self.assertEqual(self.req("/recipes/manage/","recipe-admin:admin-pass","POST",form=form,origin="https://other.invalid")[0],"403 Forbidden")
+            publish.assert_not_called()
+            self.assertEqual(self.req("/recipes/manage/","recipe-admin:admin-pass","POST",form=form)[0],"303 See Other")
+            publish.assert_called_once()
+    def test_stale_source_and_revision(self):
+        cur=Cursor()
+        with patch.object(a,"recipe",return_value=self.row),patch.object(a,"current",return_value="a"*64),patch.object(a,"latest",return_value={"revision_id":2}):
+            with self.assertRaises(ValueError):a.publish(cur,"C000001","a"*64,"d"*64,"1","说明")
+            with self.assertRaises(ValueError):a.publish(cur,"C000001","a"*64,"e"*64,"2","说明")
+if __name__=="__main__":unittest.main(verbosity=2)
