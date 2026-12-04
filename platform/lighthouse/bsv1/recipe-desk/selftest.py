@@ -39,6 +39,13 @@ class Tests(unittest.TestCase):
         with patch.object(a,"conn",return_value=Conn()),patch.object(a,"current",return_value="a"*64),patch.object(a,"recipe",return_value=self.row),patch.object(a,"latest",return_value={"revision_id":5,"source_digest":"d"*64,"instructions":"真实说明<script>"}):
             code,body=self.req(mode="reviewer1:staff-pass",query="id=C000001")
             self.assertIn("已发布营业制作说明 · V5",body);self.assertIn("&lt;script&gt;",body)
+    def test_location_scope(self):
+        self.row["locator"]="原位置指引"
+        with patch.object(a,"conn",return_value=Conn()),patch.object(a,"current",return_value="a"*64),patch.object(a,"recipe",return_value=self.row),patch.object(a,"latest",return_value={"revision_id":5,"source_digest":"d"*64,"instructions":"真实说明","store_notes":{"BSVM":"密云实际位置","BSVT":"通州实际位置"}}):
+            code,body=self.req(mode="reviewer1:staff-pass",query="id=C000001&store=BSVT")
+            self.assertEqual(code,"200 OK");self.assertIn("通州实际位置",body);self.assertNotIn("密云实际位置",body);self.assertIn("原位置指引",body)
+            code,body=self.req("/recipes/manage/","recipe-admin:admin-pass",query="id=C000001&saved=5")
+            self.assertIn("已写入服务器中央数据库",body);self.assertIn("location_BSVM",body)
     def test_admin_publish(self):
         form={"id":"C000001","source":"a"*64,"digest":"d"*64,"expected":"0","csrf":a.token(),"instructions":"测试说明","confirm":"yes"}
         with patch.object(a,"conn",return_value=Conn()),patch.object(a,"current",return_value="a"*64),patch.object(a,"publish",return_value=1) as publish:
