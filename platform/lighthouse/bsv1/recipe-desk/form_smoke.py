@@ -10,9 +10,11 @@ BASE="https://admin.bsvm.cn/recipes/"
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 def client():return build_opener(HTTPCookieProcessor(CookieJar()),NoRedirect())
-def req(c,path="",data=None):
+def req(c,path="",data=None,origin="https://admin.bsvm.cn",referer=None):
     raw=urlencode(data).encode() if data is not None else None
-    headers={"Origin":"https://admin.bsvm.cn","Content-Type":"application/x-www-form-urlencoded"} if raw is not None else {}
+    headers={"Content-Type":"application/x-www-form-urlencoded","Sec-Fetch-Site":"same-origin"} if raw is not None else {}
+    if raw is not None and origin is not None:headers["Origin"]=origin
+    if referer:headers["Referer"]=referer
     try:
         with c.open(Request(BASE+path,data=raw,headers=headers),timeout=15) as r:return r.status,r.read().decode(),r.headers
     except HTTPError as e:return e.code,e.read().decode(),e.headers
@@ -20,7 +22,11 @@ def csrf(body):return unescape(re.search(r"name='csrf' value='([^']+)'",body).gr
 def login(c,name,pw,remember=False):
     status,body,h=req(c)
     assert status==200 and "name='password'" in body and not h.get("WWW-Authenticate"),("FORM_REQUIRED",status)
-    status,body,h=req(c,"login",{"csrf":csrf(body),"username":name,"password":pw,"next":"/recipes/","remember":"1" if remember else ""})
+    assert h.get_all("Referrer-Policy")==["same-origin"],("REFERRER_POLICY",h.get_all("Referrer-Policy"))
+    data={"csrf":csrf(body),"username":name,"password":pw,"next":"/recipes/","remember":"1" if remember else ""}
+    assert req(c,"login",data,origin="null",referer=BASE)[0]==403
+    # Exercise both normal browser Origin and browser omission with same-origin Referer.
+    status,body,h=req(c,"login",data,origin=None if remember else "https://admin.bsvm.cn",referer=BASE)
     assert status==303,("LOGIN_FAILED",name,status)
     cookie=next((x for x in h.get_all("Set-Cookie",[]) if x.startswith("__Secure-bsv_recipe_session=")),"")
     assert all(x in cookie for x in ("Secure","HttpOnly","SameSite=Lax","Path=/recipes/")),("COOKIE_FLAGS",name)
@@ -55,7 +61,7 @@ st,detail,_=req(admin,"manage/?"+urlencode({"id":ids[0]}))
 assert st==200 and "保存并发布到四店" in detail
 assert req(admin,"manage/",{"csrf":"invalid","confirm":"yes","source":"invalid"})[0]==403
 st,body,_=req(staff)
-assert req(staff,"logout",{"csrf":csrf(body)})[0]==303
+assert req(staff,"logout",{"csrf":csrf(body)},origin=None,referer=BASE)[0]==303
 assert req(staff,"manage/")[0]==200 and "name='password'" in req(staff,"manage/")[1]
 print("FORM_HTTPS_STAFF1_REVIEWER1_FOUR_STORES_OK; STAFF_ADMIN_DENIED; CSRF_DENIED; LOGOUT_OK",len(ids))
 print("Actual approved manager publish/readback remains required; no fake write.")

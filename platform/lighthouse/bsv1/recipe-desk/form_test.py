@@ -9,14 +9,14 @@ class Test(unittest.TestCase):
         os.environ["BSV_RECIPE_FORM_ACCOUNTS"]=json.dumps({"staff1":{**d.account("staff1","staff-secret"),"role":"read"},"reviewer1":{**d.account("reviewer1","admin-secret"),"role":"admin"}})
         f.init()
     def tearDown(self):self.tmp.cleanup()
-    def request(self,path="/recipes/",method="GET",data=None,cookie="",origin=f.ORIGIN):
+    def request(self,path="/recipes/",method="GET",data=None,cookie="",origin=f.ORIGIN,referer="",site="same-origin"):
         out=[];raw=urlencode(data or {}).encode()
-        env={"PATH_INFO":path,"REQUEST_METHOD":method,"QUERY_STRING":"","HTTP_COOKIE":cookie,"HTTP_ORIGIN":origin,"CONTENT_LENGTH":str(len(raw)),"CONTENT_TYPE":"application/x-www-form-urlencoded","wsgi.input":io.BytesIO(raw)}
+        env={"PATH_INFO":path,"REQUEST_METHOD":method,"QUERY_STRING":"","HTTP_COOKIE":cookie,"HTTP_ORIGIN":origin,"HTTP_REFERER":referer,"HTTP_SEC_FETCH_SITE":site,"CONTENT_LENGTH":str(len(raw)),"CONTENT_TYPE":"application/x-www-form-urlencoded","wsgi.input":io.BytesIO(raw)}
         body=b"".join(f.app(env,lambda s,h:out.append((s,h)))).decode()
         return out[0][0],dict(out[0][1]),body
     def test_no_challenge(self):
         status,h,body=self.request()
-        self.assertEqual(status,"200 OK");self.assertNotIn("WWW-Authenticate",h);self.assertIn("name='password'",body)
+        self.assertEqual(status,"200 OK");self.assertNotIn("WWW-Authenticate",h);self.assertIn("name='password'",body);self.assertEqual(h["Referrer-Policy"],"same-origin")
     def test_scope_revoke(self):
         raw,_=f.issue("staff1",True,"")
         self.assertEqual(self.request("/recipes/manage/",cookie=f.COOKIE+"="+raw)[0],"403 Forbidden")
@@ -49,6 +49,39 @@ class Test(unittest.TestCase):
         self.assertEqual(f.active(raw)["username"],"staff1")
         with f.database() as db:db.execute("UPDATE session SET expires=0")
         self.assertIsNone(f.active(raw))
+    def test_browser_source_policy(self):
+        valid={"HTTP_ORIGIN":f.ORIGIN,"HTTP_SEC_FETCH_SITE":"same-origin"}
+        self.assertTrue(f.same_origin_post(valid))
+        self.assertTrue(f.same_origin_post({"HTTP_REFERER":f.ORIGIN+"/recipes/"}))
+        for bad in ({"HTTP_ORIGIN":"null","HTTP_REFERER":f.ORIGIN+"/recipes/"},
+                    {"HTTP_ORIGIN":"https://evil.invalid","HTTP_REFERER":f.ORIGIN+"/recipes/"},
+                    {"HTTP_REFERER":"https://admin.bsvm.cn.evil.invalid/recipes/"},
+                    {"HTTP_REFERER":"http://admin.bsvm.cn/recipes/"},
+                    {"HTTP_ORIGIN":f.ORIGIN,"HTTP_SEC_FETCH_SITE":"cross-site"},{}):
+            self.assertFalse(f.same_origin_post(bad))
+        _,h,_=self.request()
+        pre=h["Set-Cookie"].split(";",1)[0]
+        token=pre.split("=",1)[1]
+        data={"csrf":token,"username":"staff1","password":"staff-secret"}
+        self.assertEqual(self.request("/recipes/login","POST",data,pre,origin="null",referer=f.ORIGIN+"/recipes/")[0],"403 Forbidden")
+        self.assertEqual(self.request("/recipes/login","POST",data,pre,origin="",referer=f.ORIGIN+"/recipes/")[0],"303 See Other")
+        raw,_=f.issue("staff1",False,"")
+        s=f.active(raw)
+        self.assertEqual(self.request("/recipes/logout","POST",{"csrf":s["csrf"]},f.COOKIE+"="+raw,origin="",referer=f.ORIGIN+"/recipes/")[0],"303 See Other")
+    def test_admin_source_guard(self):
+        from unittest.mock import patch
+        raw,_=f.issue("reviewer1",False,"")
+        ck=f.COOKIE+"="+raw
+        with patch.object(d,"app",return_value=[b"ok"]) as legacy:
+            self.assertEqual(self.request("/recipes/manage/","POST",{},ck,origin="null")[0],"403 Forbidden")
+            legacy.assert_not_called()
+        def mock(env,start):
+            self.assertEqual(env["HTTP_ORIGIN"],f.ORIGIN)
+            self.assertEqual(d.token(),f.active(raw)["csrf"])
+            start("200 OK",[("Referrer-Policy","no-referrer")]);return [b"ok"]
+        with patch.object(d,"app",side_effect=mock):
+            status,h,_=self.request("/recipes/manage/","POST",{},ck,origin="",referer=f.ORIGIN+"/recipes/manage/")
+            self.assertEqual(status,"200 OK");self.assertEqual(h["Referrer-Policy"],"same-origin")
     def test_rate_limit(self):
         for _ in range(8):f.fail("staff1")
         self.assertTrue(f.blocked("staff1"))

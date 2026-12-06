@@ -124,7 +124,30 @@ def page(title,body,admin=False):
     return original_page(title,body,admin)
 desk.page=page
 desk.CSS+="button,input,select{min-height:48px}a.item{min-height:44px;padding:10px 0}textarea{font-size:16px}a.tag{padding:8px 12px} @media(max-width:550px){main{padding:12px}.row{gap:8px}.row label{flex:1;min-width:140px}}"
+def same_origin_post(env):
+    # Explicit foreign/opaque origins never pass. If Origin is omitted, require
+    # an exact HTTPS same-origin Referer; no suffix or forwarded-host matching.
+    if env.get("HTTP_SEC_FETCH_SITE") in ("cross-site","same-site"):return False
+    origin=env.get("HTTP_ORIGIN")
+    if origin is not None and origin!="":return origin==ORIGIN
+    try:
+        ref=urlsplit(env.get("HTTP_REFERER",""))
+        return ref.scheme=="https" and ref.netloc=="admin.bsvm.cn" and not ref.username and not ref.password
+    except ValueError:return False
+
+def source_error(start):
+    return respond(start,"403 Forbidden",desk.page("请重新打开页面","<h1>页面来源校验未通过</h1><p>请从原网址重新打开页面后再操作。不要刷新旧的提交结果。</p><p><a href='/recipes/'>返回制作知识中心</a></p>"))
+
 def app(env,start):
+    # no-referrer can cause Chromium form POST Origin to be null. All HTML
+    # responses, including the legacy editor, use same-origin instead.
+    def send(status,headers,exc_info=None):
+        headers=[(k,v) for k,v in headers if k.lower()!="referrer-policy"]
+        headers.append(("Referrer-Policy","same-origin"))
+        return start(status,headers) if exc_info is None else start(status,headers,exc_info)
+    return handle(env,send)
+
+def handle(env,start):
     path=env.get("PATH_INFO","");method=env.get("REQUEST_METHOD","GET")
     if path not in (PREFIX,PREFIX+"manage/",PREFIX+"login",PREFIX+"logout"):
         return respond(start,"404 Not Found")
@@ -132,7 +155,7 @@ def app(env,start):
     target=safe_next(path+"?"+env.get("QUERY_STRING",""))
     if path==PREFIX+"login":
         if method!="POST":return login_page(start,PREFIX)
-        if env.get("HTTP_ORIGIN")!=ORIGIN:return respond(start,"403 Forbidden","请求来源不正确，请返回登录页面。")
+        if not same_origin_post(env):return source_error(start)
         f=form(env,4096);name=f.get("username","").strip().lower();pw=f.get("password","");pre=jar.get(PRE,"")
         if not pre or not hmac.compare_digest(pre,f.get("csrf","")):return login_page(start,f.get("next",PREFIX),"登录页面已过期，请重试。","403 Forbidden")
         cfg=accounts();bucket=name if name in cfg else "unknown"
@@ -153,7 +176,8 @@ def app(env,start):
             return redirect(start,dest,[("Set-Cookie",cookie(COOKIE,new,ttl if remember else None)),("Set-Cookie",cookie(PRE,"",0))])
         finally:LIMIT.release()
     if path==PREFIX+"logout":
-        if method!="POST" or not session or env.get("HTTP_ORIGIN")!=ORIGIN:return respond(start,"403 Forbidden")
+        if method!="POST" or not session:return respond(start,"403 Forbidden")
+        if not same_origin_post(env):return source_error(start)
         if not hmac.compare_digest(form(env,4096).get("csrf",""),session["csrf"]):return respond(start,"403 Forbidden")
         revoke(raw);return redirect(start,PREFIX,[("Set-Cookie",cookie(COOKIE,"",0))])
     if not session:
@@ -163,7 +187,12 @@ def app(env,start):
         tok=CURRENT.set(session)
         try:return respond(start,"403 Forbidden",desk.page("没有管理权限","<h1>此账号仅能查询</h1><p><a href='/recipes/'>返回制作知识</a></p>"))
         finally:CURRENT.reset(tok)
-    if method=="POST" and session["role"]!="admin":return respond(start,"403 Forbidden")
+    if method=="POST":
+        if session["role"]!="admin":return respond(start,"403 Forbidden")
+        if not same_origin_post(env):return source_error(start)
+        # The legacy handler still checks exact Origin and session CSRF.
+        # Only after same-origin validation, pass the canonical origin internally.
+        env={**env,"HTTP_ORIGIN":ORIGIN}
     tok=CURRENT.set(session)
     try:
         # Ignore cached Basic credentials. Only server-side session may enter handler.
