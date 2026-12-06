@@ -274,8 +274,15 @@ class KnowledgeBackend:
                     try:self.bundle_slots(cur,host,legal,ref)
                     except KnowledgeError:continue
                 name=master["name_zh"];en=master.get("name_en") or "";cat=master.get("category_l1") or ""
-                if q.casefold() not in " ".join((ref,name,en,cat)).casefold():continue
-                items.append({"product_id":ref,"name":name,"english_name":en,"category":cat,"approved":True})
+                # Normalize real approved names; never fabricate aliases or bypass scope.
+                import unicodedata
+                def norm(v):
+                    return "".join(c for c in unicodedata.normalize("NFKC",v).casefold() if c.isalnum())
+                needle=norm(q); names=[norm(v) for v in (ref,name,en)]
+                if needle and not any(needle in v for v in names+[norm(cat)]):continue
+                rank=0 if not needle or needle in names else (1 if any(v.startswith(needle) for v in names) else 2 if any(needle in v for v in names) else 3)
+                items.append((rank,{"product_id":ref,"name":name,"english_name":en,"category":cat,"approved":True}))
+            items=[item for _,item in sorted(items,key=lambda pair:(pair[0],pair[1]["product_id"]))]
             return {"source_sha256":sha,"total":len(items),"items":items[offset:offset+limit]}
     def detail(self,legal,store,product,*,actor):
         with self.read() as (cur,host):
