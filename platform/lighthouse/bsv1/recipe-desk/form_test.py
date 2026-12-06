@@ -1,0 +1,45 @@
+import os,unittest,tempfile,json,io
+from urllib.parse import urlencode
+import recipe_desk as d
+import form_app as f
+class Test(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        os.environ["BSV_RECIPE_SESSION_DB"]=self.tmp.name+"/sessions.sqlite"
+        os.environ["BSV_RECIPE_FORM_ACCOUNTS"]=json.dumps({"staff1":{**d.account("staff1","staff-secret"),"role":"read"},"reviewer1":{**d.account("reviewer1","admin-secret"),"role":"admin"}})
+        f.init()
+    def tearDown(self):self.tmp.cleanup()
+    def request(self,path="/recipes/",method="GET",data=None,cookie="",origin=f.ORIGIN):
+        out=[];raw=urlencode(data or {}).encode()
+        env={"PATH_INFO":path,"REQUEST_METHOD":method,"QUERY_STRING":"","HTTP_COOKIE":cookie,"HTTP_ORIGIN":origin,"CONTENT_LENGTH":str(len(raw)),"CONTENT_TYPE":"application/x-www-form-urlencoded","wsgi.input":io.BytesIO(raw)}
+        body=b"".join(f.app(env,lambda s,h:out.append((s,h)))).decode()
+        return out[0][0],dict(out[0][1]),body
+    def test_no_challenge(self):
+        status,h,body=self.request()
+        self.assertEqual(status,"200 OK");self.assertNotIn("WWW-Authenticate",h);self.assertIn("name='password'",body)
+    def test_scope_revoke(self):
+        raw,_=f.issue("staff1",True,"")
+        self.assertEqual(self.request("/recipes/manage/",cookie=f.COOKIE+"="+raw)[0],"403 Forbidden")
+        self.assertEqual(self.request("/recipes/manage/","POST",{},f.COOKIE+"="+raw)[0],"403 Forbidden")
+        f.revoke(raw);self.assertIsNone(f.active(raw))
+    def test_role_and_credential_change(self):
+        raw,_=f.issue("reviewer1",False,"")
+        self.assertEqual(f.active(raw)["role"],"admin")
+        cfg=f.accounts();cfg["reviewer1"]={**d.account("reviewer1","new-secret"),"role":"admin"}
+        os.environ["BSV_RECIPE_FORM_ACCOUNTS"]=json.dumps(cfg)
+        self.assertIsNone(f.active(raw))
+    def test_login_csrf_and_redirect(self):
+        self.assertEqual(f.safe_next("https://bad.invalid/"),"/recipes/")
+        self.assertEqual(f.safe_next("//bad.invalid/"),"/recipes/")
+        self.assertEqual(self.request("/recipes/login","POST",{"username":"reviewer1","password":"admin-secret"},origin="https://bad.invalid")[0],"403 Forbidden")
+        self.assertEqual(self.request("/recipes/login","POST",{"username":"reviewer1","password":"admin-secret"})[0],"403 Forbidden")
+    def test_credential_isolation(self):
+        cfg=f.accounts()
+        self.assertTrue(f.verify("staff1","staff-secret",cfg["staff1"]))
+        self.assertFalse(f.verify("reviewer1","staff-secret",cfg["reviewer1"]))
+    def test_session_csrf(self):
+        raw,_=f.issue("staff1",False,"");s=f.active(raw)
+        self.assertEqual(self.request("/recipes/logout","POST",{"csrf":"bad"},f.COOKIE+"="+raw)[0],"403 Forbidden")
+        self.assertEqual(self.request("/recipes/logout","POST",{"csrf":s["csrf"]},f.COOKIE+"="+raw)[0],"303 See Other")
+        self.assertIsNone(f.active(raw))
+if __name__=="__main__":unittest.main(verbosity=2)
