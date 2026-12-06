@@ -2,12 +2,14 @@
 import json,re,time
 from pathlib import Path
 from urllib.parse import urlencode
-from urllib.request import Request,build_opener,HTTPCookieProcessor
+from urllib.request import Request,build_opener,HTTPCookieProcessor,HTTPRedirectHandler
 from urllib.error import HTTPError,URLError
 from http.cookiejar import CookieJar
 from html import unescape
 BASE="https://admin.bsvm.cn/recipes/"
-def client():return build_opener(HTTPCookieProcessor(CookieJar()))
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):return None
+def client():return build_opener(HTTPCookieProcessor(CookieJar()),NoRedirect())
 def req(c,path="",data=None):
     raw=urlencode(data).encode() if data is not None else None
     headers={"Origin":"https://admin.bsvm.cn","Content-Type":"application/x-www-form-urlencoded"} if raw is not None else {}
@@ -19,7 +21,15 @@ def login(c,name,pw,remember=False):
     status,body,h=req(c)
     assert status==200 and "name='password'" in body and not h.get("WWW-Authenticate"),("FORM_REQUIRED",status)
     status,body,h=req(c,"login",{"csrf":csrf(body),"username":name,"password":pw,"next":"/recipes/","remember":"1" if remember else ""})
-    assert status==200 and "退出" in body,("LOGIN_FAILED",name,status)
+    assert status==303,("LOGIN_FAILED",name,status)
+    cookie=next((x for x in h.get_all("Set-Cookie",[]) if x.startswith("__Secure-bsv_recipe_session=")),"")
+    assert all(x in cookie for x in ("Secure","HttpOnly","SameSite=Lax","Path=/recipes/")),("COOKIE_FLAGS",name)
+    if remember:assert "Max-Age=1209600" in cookie
+    if name=="reviewer1":assert "Max-Age" not in cookie
+    dest=h.get("Location")
+    assert dest==("/recipes/manage/" if name=="reviewer1" else "/recipes/"),("LOGIN_REDIRECT",dest)
+    status,body,_=req(c,dest.removeprefix("/recipes/"))
+    assert status==200 and "退出" in body,("SESSION_FAILED",name,status)
     return body
 for _ in range(12):
     try:
@@ -45,7 +55,7 @@ st,detail,_=req(admin,"manage/?"+urlencode({"id":ids[0]}))
 assert st==200 and "保存并发布到四店" in detail
 assert req(admin,"manage/",{"csrf":"invalid","confirm":"yes","source":"invalid"})[0]==403
 st,body,_=req(staff)
-assert req(staff,"logout",{"csrf":csrf(body)})[0]==200
+assert req(staff,"logout",{"csrf":csrf(body)})[0]==303
 assert req(staff,"manage/")[0]==200 and "name='password'" in req(staff,"manage/")[1]
 print("FORM_HTTPS_STAFF1_REVIEWER1_FOUR_STORES_OK; STAFF_ADMIN_DENIED; CSRF_DENIED; LOGOUT_OK",len(ids))
 print("Actual approved manager publish/readback remains required; no fake write.")

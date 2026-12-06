@@ -16,11 +16,12 @@ test -f /etc/bsv-staff1-credentials.json
 # No overwrite of local business source, including the staff1 hotfix.
 # Require identical known business handler except the legacy auth function.
 "$PY" - "$HERE/recipe_desk.py" "$DST/recipe_desk.py" <<'PY'
-import sys
+import ast,sys
 from pathlib import Path
 def business(path):
-    s=Path(path).read_text()
-    return s[:s.index("def auth(")]+s[s.index("def token("):]
+    tree=ast.parse(Path(path).read_text())
+    tree.body=[node for node in tree.body if not (isinstance(node,ast.FunctionDef) and node.name=="auth")]
+    return ast.dump(tree,include_attributes=False)
 if business(sys.argv[1])!=business(sys.argv[2]):
     raise SystemExit("BUSINESS_SOURCE_DIFFERS: preserve live files; return non-secret diff of business source")
 print("BUSINESS_BASELINE_MATCH")

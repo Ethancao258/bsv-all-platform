@@ -33,6 +33,26 @@ class Test(unittest.TestCase):
         self.assertEqual(f.safe_next("//bad.invalid/"),"/recipes/")
         self.assertEqual(self.request("/recipes/login","POST",{"username":"reviewer1","password":"admin-secret"},origin="https://bad.invalid")[0],"403 Forbidden")
         self.assertEqual(self.request("/recipes/login","POST",{"username":"reviewer1","password":"admin-secret"})[0],"403 Forbidden")
+    def test_form_login_cookie_persistent_and_expiry(self):
+        status,h,_=self.request()
+        pre=h["Set-Cookie"].split(";",1)[0]
+        token=pre.split("=",1)[1]
+        status,h,body=self.request("/recipes/login","POST",{"csrf":token,"username":"staff1","password":"staff-secret","remember":"1","next":"/recipes/manage/"},pre)
+        self.assertEqual(status,"303 See Other")
+        self.assertEqual(h["Location"],"/recipes/")
+        # Multiple Set-Cookie values must be checked from the raw headers; issue directly for storage test.
+        raw,ttl=f.issue("staff1",True,"")
+        header=f.cookie(f.COOKIE,raw,ttl)
+        for flag in ("Secure","HttpOnly","SameSite=Lax","Path=/recipes/","Max-Age=1209600"):
+            self.assertIn(flag,header)
+        f.init()
+        self.assertEqual(f.active(raw)["username"],"staff1")
+        with f.database() as db:db.execute("UPDATE session SET expires=0")
+        self.assertIsNone(f.active(raw))
+    def test_rate_limit(self):
+        for _ in range(8):f.fail("staff1")
+        self.assertTrue(f.blocked("staff1"))
+        self.assertFalse(f.blocked("reviewer1"))
     def test_credential_isolation(self):
         cfg=f.accounts()
         self.assertTrue(f.verify("staff1","staff-secret",cfg["staff1"]))

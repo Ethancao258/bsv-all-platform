@@ -160,12 +160,17 @@ def app(env,start):
         if method!="GET":return respond(start,"401 Unauthorized","请先登录。")
         return login_page(start,target)
     if path==PREFIX+"manage/" and session["role"]!="admin":
-        return respond(start,"403 Forbidden",desk.page("没有管理权限","<h1>此账号仅能查询</h1><p><a href='/recipes/'>返回制作知识</a></p>"))
+        tok=CURRENT.set(session)
+        try:return respond(start,"403 Forbidden",desk.page("没有管理权限","<h1>此账号仅能查询</h1><p><a href='/recipes/'>返回制作知识</a></p>"))
+        finally:CURRENT.reset(tok)
     if method=="POST" and session["role"]!="admin":return respond(start,"403 Forbidden")
     tok=CURRENT.set(session)
     try:
         # Ignore cached Basic credentials. Only server-side session may enter handler.
-        result=desk.app({**env,"HTTP_AUTHORIZATION":""},start)
+        params=parse_qs(env.get("QUERY_STRING",""),keep_blank_values=True)
+        # Default to all C/P records, without hiding half-finished products.
+        if not params.get("id") and "kind" not in params:params["kind"]=["all"]
+        result=desk.app({**env,"HTTP_AUTHORIZATION":"","QUERY_STRING":urlencode(params,doseq=True)},start)
         return result
     finally:CURRENT.reset(tok)
 if __name__=="__main__":
