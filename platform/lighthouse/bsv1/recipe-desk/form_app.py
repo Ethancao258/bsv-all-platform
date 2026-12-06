@@ -83,7 +83,7 @@ def safe_next(value):
         p=urlsplit(value)
         if p.scheme or p.netloc or p.fragment or p.path not in (PREFIX,PREFIX+"manage/"):return PREFIX
         q=parse_qs(p.query)
-        out={k:v[0][:100] for k,v in q.items() if k in {"id","store","q","kind","status"} and v}
+        out={k:v[0][:100] for k,v in q.items() if k in {"id","store","q","kind","status","history","draft","version"} and v}
         return p.path+("?"+urlencode(out) if out else "")
     except ValueError:return PREFIX
 def respond(start,status,body="",headers=()):
@@ -205,7 +205,7 @@ def handle(env,start):
         params=parse_qs(env.get("QUERY_STRING",""),keep_blank_values=True)
         # Default to all C/P records, without hiding half-finished products.
         if not params.get("id") and "kind" not in params:params["kind"]=["all"]
-        result=desk.app({**env,"HTTP_AUTHORIZATION":"","QUERY_STRING":urlencode(params,doseq=True)},start)
+        result=desk.app({**env,"HTTP_AUTHORIZATION":"","QUERY_STRING":urlencode(params,doseq=True),"BSV_RECIPE_ACTOR":"local:"+session["username"]},start)
         return result
     finally:CURRENT.reset(tok)
 if __name__=="__main__":

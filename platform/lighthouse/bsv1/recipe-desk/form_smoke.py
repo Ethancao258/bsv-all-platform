@@ -61,7 +61,10 @@ for store in ("BSVM","BSVS","BSVT","BSVF"):
     st,detail,_=req(staff,"?"+urlencode({"id":ids[0],"store":store}))
     assert st==200 and ids[0] in detail,(store,st)
 st,detail,_=req(admin,"manage/?"+urlencode({"id":ids[0]}))
-assert st==200 and "保存并发布到四店" in detail
+assert st==200 and "保存并发布到四店" in detail and "保存草稿（不发布）" in detail
+assert req(admin,"manage/?"+urlencode({"id":ids[0],"history":"1"}))[0]==200
+assert req(staff,"manage/?"+urlencode({"id":ids[0],"history":"1"}))[0]==403
+print("DRAFT_EDITOR_HISTORY_ACCESS_OK (actual saves still pending)")
 assert req(admin,"manage/",{"csrf":"invalid","confirm":"yes","source":"invalid"})[0]==403
 st,body,_=req(staff)
 assert req(staff,"logout",{"csrf":csrf(body)},origin=None,referer=BASE)[0]==303

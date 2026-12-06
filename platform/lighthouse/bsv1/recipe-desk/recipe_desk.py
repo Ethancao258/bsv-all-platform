@@ -109,6 +109,26 @@ def latest(cur,ref):
     cur.execute("""SELECT revision_id,source_digest,instructions,published_at,store_notes FROM catalog.recipe_desk_revision
         WHERE product_id=%s ORDER BY revision_id DESC LIMIT 1""",(ref,))
     return cur.fetchone()
+def save_snapshot(cur,ref,source,digest,expected,body,notes,actor):
+    if not re.fullmatch(r"[CP]\d{6}",ref) or not re.fullmatch(r"[0-9a-f]{64}",source) or not re.fullmatch(r"[0-9a-f]{64}",digest) or not re.fullmatch(r"\d{1,18}",expected):
+        raise ValueError("保存基准无效，请重新打开产品。")
+    if len(body)>MAX_TEXT or any(k not in STORE_IDS or len(v)>4000 for k,v in notes.items()):
+        raise ValueError("制作说明或位置超过长度限制。")
+    if actor not in ("local:reviewer1","local:recipe-admin"):raise ValueError("管理会话无效。")
+    cur.execute("""INSERT INTO catalog.recipe_desk_draft_snapshot(product_id,source_sha256,source_digest,base_revision,instructions,store_notes,actor)
+        VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING draft_id""",(ref,source,digest,int(expected),body,Jsonb(notes),actor))
+    return cur.fetchone()["draft_id"]
+
+def versions(cur,ref):
+    cur.execute("""SELECT revision_id,published_at,source_digest,instructions,store_notes,published_by
+        FROM catalog.recipe_desk_revision WHERE product_id=%s ORDER BY revision_id DESC""",(ref,))
+    return cur.fetchall()
+
+def drafts(cur,ref):
+    cur.execute("""SELECT draft_id,saved_at,base_revision,source_digest,instructions,store_notes,actor
+        FROM catalog.recipe_desk_draft_snapshot WHERE product_id=%s ORDER BY draft_id DESC""",(ref,))
+    return cur.fetchall()
+
 def publish(cur,ref,source,expected_digest,expected_rev,body,store_notes=None):
     if not body.strip() or len(body)>MAX_TEXT:raise ValueError("请输入完整、实际可执行的制作说明。")
     store_notes=store_notes or {}
@@ -143,6 +163,7 @@ def app(env,start):
     ref=q.get("id",[""])[0];store=q.get("store",["BSVM"])[0]
     if store not in STORE_IDS:store="BSVM"
     root=PREFIX+("manage/" if admin else "")
+    snapshot_id=None
     try:
         with conn() as c,c.cursor() as cur:
             if method=="GET":cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -153,9 +174,19 @@ def app(env,start):
                 if not 0<size<=200000:return respond(start,"400 Bad Request")
                 form=parse_qs(env["wsgi.input"].read(size).decode(),keep_blank_values=True)
                 v=lambda k:form.get(k,[""])[0]
-                if not hmac.compare_digest(v("csrf"),token()) or v("confirm")!="yes":return respond(start,"403 Forbidden")
-                if v("source")!=source:return respond(start,"409 Conflict",page("请重新加载","<p>活动主库版本变化，请返回配方重新确认。</p>",True))
-                revision=publish(cur,v("id"),source,v("digest"),v("expected"),v("instructions"),{k:v("location_"+k) for k in STORE_IDS})
+                if not hmac.compare_digest(v("csrf"),token()):return respond(start,"403 Forbidden")
+                if v("action") not in ("draft","publish",""):return respond(start,"400 Bad Request")
+                if v("action")!="draft" and v("confirm")!="yes":return respond(start,"403 Forbidden")
+                ref=v("id")
+                notes={k:v("location_"+k) for k in STORE_IDS}
+                # Preserve the submitted input in a committed snapshot before trying publication.
+                pending_snapshot=save_snapshot(cur,ref,v("source"),v("digest"),v("expected"),v("instructions"),notes,env.get("BSV_RECIPE_ACTOR",""))
+                c.commit()
+                snapshot_id=pending_snapshot
+                if v("action")=="draft":
+                    return respond(start,"303 See Other",headers=[("Location",link(True,ref,store)+"&draft="+str(snapshot_id)+"&draft_saved=1")])
+                if v("source")!=current(cur):raise ValueError("活动主库版本变化，请核对后重新发布。")
+                revision=publish(cur,ref,source,v("digest"),v("expected"),v("instructions"),notes)
                 c.commit()
                 return respond(start,"303 See Other",headers=[("Location",link(True,v("id"),store)+"&saved="+str(revision))])
             if not ref:
@@ -195,22 +226,43 @@ def app(env,start):
             old_notes=(rev or {}).get("store_notes") or {}
             loc=source_location(row)
             selected=old_notes.get(store,"") if fresh else ""
+            if rev and not fresh:
+                out+="<section><p class='warning'>上次人工录入 V"+str(rev["revision_id"])+" · 待重新确认，仅供核对，不作为当前出品标准</p><details><summary>查看保留的历史制作内容</summary><pre>"+E(rev["instructions"])+"</pre></details></section>"
+                if old_notes.get(store):
+                    out+="<section><p class='warning'>上次本店位置 · 待重新确认</p><pre>"+E(old_notes[store])+"</pre></section>"
             out+="<section class='location'><h2>"+STORE_IDS[store]+" · 去哪里找东西</h2><pre>"+E(selected or "本店位置尚未由总部确认，请向当班负责人核对。")+"</pre>"
             if loc:out+="<details><summary>原主库物料查找提示（非本店确认）</summary><pre>"+E(loc)+"</pre></details>"
             out+="</section>"
             if admin:
                 old=rev["instructions"] if rev else raw
+                edit_notes=old_notes
+                if q.get("history",[""])[0]=="1":
+                    out+="<section><h2>历史版本与草稿</h2><p>加载旧资料不会修改员工页面；须核对后另行发布新版本。</p>"
+                    for d in drafts(cur,ref):
+                        out+="<p><a href='"+E(link(True,ref,store)+"&draft="+str(d["draft_id"]))+"'>草稿 #"+str(d["draft_id"])+"</a> · "+E(str(d["saved_at"]))+" · "+E(d["actor"])+"</p>"
+                    for v in versions(cur,ref):
+                        out+="<p><a href='"+E(link(True,ref,store)+"&version="+str(v["revision_id"]))+"'>正式历史 V"+str(v["revision_id"])+"</a> · "+E(str(v["published_at"]))+"</p>"
+                    out+="</section>"
+                out+="<p><a href='"+E(link(True,ref,store)+"&history=1")+"'>查看历史版本与已保存草稿</a></p>"
+                draft_ref=q.get("draft",[""])[0]; version_ref=q.get("version",[""])[0]
+                if draft_ref or version_ref:
+                    chosen=next((x for x in (drafts(cur,ref) if draft_ref else versions(cur,ref)) if str(x["draft_id"] if draft_ref else x["revision_id"])==(draft_ref or version_ref)),None)
+                    if not chosen:return respond(start,"404 Not Found",page("资料不存在","<p>未找到该商品的指定版本。</p>",True))
+                    old=chosen["instructions"];edit_notes=chosen["store_notes"] or {}
+                    out+="<section><p class='warning'>"+("草稿已保存至中央数据库；尚未发布。" if draft_ref and q.get("draft_saved",[""])[0]=="1" else "已加载历史资料；尚未发布。")+" 请对照上方现行标准与原主库，核对后再发布，不会自动覆盖其他管理者的更新。</p></section>"
                 fields={"id":ref,"source":source,"digest":row["digest"],"expected":str(rev["revision_id"] if rev else 0),"csrf":token()}
-                out+="<form class='panel' method='post' action='"+E(link(True,ref,store))+"'><h2>在线修改并发布</h2>"+"".join("<input type='hidden' name='"+k+"' value='"+E(v)+"'>" for k,v in fields.items())+"<label>四店通用营业制作说明<textarea name='instructions' maxlength='24000' required>"+E(old)+"</textarea></label><h2>各门店物料位置</h2><p class='sub'>按实际店内货架、冰箱、吧台位置填写；不知道就留空，不要猜测。切换门店前先保存。</p>"
+                out+="<form class='panel' method='post' action='"+E(link(True,ref,store))+"'><h2>在线修改并发布</h2>"+"".join("<input type='hidden' name='"+k+"' value='"+E(v)+"'>" for k,v in fields.items())+"<label>四店通用营业制作说明<textarea name='instructions' maxlength='24000'>"+E(old)+"</textarea></label><h2>各门店物料位置</h2><p class='sub'>按实际店内货架、冰箱、吧台位置填写；不知道就留空，不要猜测。切换门店前先保存。</p>"
                 for k,v in STORE_IDS.items():
-                    out+="<label>"+v+"<textarea class='short' name='location_"+k+"' maxlength='4000' placeholder='例如：物料名称、柜位或冰箱层（填写真实位置）'>"+E(old_notes.get(k,""))+"</textarea></label>"
-                out+="<label><input style='width:auto' type='checkbox' name='confirm' value='yes' required> 已核对实际原料、用量、做法、注意事项及填写的位置，确认发布给员工</label><button>保存并发布到四店</button></form><section><h2>原始主库资料（只读）</h2><pre>"+E(raw or "暂无原资料")+"</pre></section>"
+                    out+="<label>"+v+"<textarea class='short' name='location_"+k+"' maxlength='4000' placeholder='例如：物料名称、柜位或冰箱层（填写真实位置）'>"+E(edit_notes.get(k,""))+"</textarea></label>"
+                out+="<label><input style='width:auto' type='checkbox' name='confirm' value='yes'> 已核对实际原料、用量、做法、注意事项及填写的位置，确认发布给员工</label><div class='row'><button name='action' value='draft' style='background:#52645b'>保存草稿（不发布）</button><button name='action' value='publish'>保存并发布到四店</button></div><p class='sub'>录入过程中请及时保存草稿，刷新或关闭前先保存。未提交内容不会自动保存。</p></form><section><h2>原始主库资料（只读）</h2><pre>"+E(raw or "暂无原资料")+"</pre></section>"
                 if fresh:out+="<p><a href='"+E(link(False,ref,store))+"'>打开员工实际查看页面</a></p>"
             return respond(start,"200 OK",page(title,out,admin))
     except ValueError as e:
-        return respond(start,"409 Conflict",page("请检查后重试","<p>"+E(str(e))+"</p><p><a href='"+E(link(admin,ref,store))+"'>返回并重新读取</a></p>",admin))
+        recover=link(admin,ref,store)+("&draft="+str(snapshot_id) if snapshot_id is not None else "")
+        return respond(start,"409 Conflict",page("请检查后重试","<p>"+E(str(e))+"</p><p>"+("本次输入已保存在中央数据库草稿中，未覆盖现有版本。" if snapshot_id is not None else "本次输入未确认保存，请返回原页面检查。")+"</p><p><a href='"+E(recover)+"'>"+("恢复本次输入并核对最新版" if snapshot_id is not None else "返回并重新读取")+"</a></p>",admin))
     except (psycopg.Error,RuntimeError):
-        return respond(start,"503 Service Unavailable",page("暂不可用","<p>制作主库暂不可用，请联系总部。未替换为测试资料。</p>",admin))
+        recovery=("<p><a href='"+E(link(True,ref,store)+"&draft="+str(snapshot_id))+"'>恢复已保存的本次输入</a></p>") if admin and snapshot_id is not None else "<p>本次提交未确认保存，请勿关闭原编辑页面。</p>"
+        return respond(start,"503 Service Unavailable",page("暂不可用","<p>制作主库暂不可用，请联系总部。未替换为测试资料。</p>"+recovery,admin))
 class Server(ThreadingMixIn,WSGIServer):
     daemon_threads=True
 class Quiet(WSGIRequestHandler):
