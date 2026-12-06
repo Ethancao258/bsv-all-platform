@@ -8,7 +8,7 @@ capacity, payment, confirmation and pair state through existing owner APIs.
 """
 from dataclasses import dataclass
 from functools import lru_cache
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 @dataclass(frozen=True)
 class Candidate:
@@ -21,6 +21,8 @@ class Candidate:
     adult_verified: bool
     opted_in: bool
     blocked_customers: frozenset[str] = frozenset()
+    meeting_goals: frozenset[str] = frozenset()
+    wanted_goals: frozenset[str] = frozenset()
 
 def eligible(p: Candidate) -> bool:
     return p.paid_verified is True and p.adult_verified is True and p.opted_in is True
@@ -40,6 +42,9 @@ def suggest_pairs(candidates: list[Candidate]) -> dict:
         for j in range(i+1,len(people)):
             b=people[j]
             if b.customer_id in a.blocked_customers or a.customer_id in b.blocked_customers:
+                continue
+            # Voluntary non-sensitive self-described meeting goals only.
+            if (a.wanted_goals and not a.wanted_goals & b.meeting_goals) or (b.wanted_goals and not b.wanted_goals & a.meeting_goals):
                 continue
             shared=a.interests & b.interests
             slots=a.slots & b.slots
@@ -78,5 +83,5 @@ def confirmation_due(*, event_start: datetime, at: datetime, booking_id: str,
     if type(lead_minutes) is not int or not 1 <= lead_minutes <= 10080 or not booking_id:
         raise ValueError("INVALID_REMINDER")
     if state=="AWAITING_RECONFIRMATION" and event_start-timedelta(minutes=lead_minutes)<=at<event_start:
-        return "event-reconfirm:"+booking_id+":"+event_start.astimezone(__import__("datetime").timezone.utc).isoformat()
+        return "event-reconfirm:"+booking_id+":"+event_start.astimezone(timezone.utc).isoformat()
     return None

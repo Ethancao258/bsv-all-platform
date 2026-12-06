@@ -7,6 +7,7 @@ from integrations.messaging.p1_subscription_provider import DisabledSubscription
 from integrations.marketplaces.p1_channel_provider import DisabledChannelProvider
 from domains.service_ops.p1_timed_service import start_service, stop_service, deposit_refund
 from domains.commerce.p1_event_matching import Candidate, suggest_pairs, pair_confirmed, confirmation_due
+from domains.commerce.p1_booking_state import Booking, verify_booking_payment, propose_pair, accept_pair, reconfirm, check_in, cancel_booking
 
 class SprintRules(unittest.TestCase):
     def setUp(self):
@@ -20,7 +21,7 @@ class SprintRules(unittest.TestCase):
         return start_service(**args)
     def test_personal_timer(self):
         a=self.service()
-        b=self.service(session_id="Y",customer_id="D",at=self.at+timedelta(minutes=30))
+        b=self.service(session_id="Y",customer_id="D",order_id="O2",payment=replace(self.fact,order_id="O2",reference="R2"),at=self.at+timedelta(minutes=30))
         at=self.at+timedelta(minutes=120)
         self.assertFalse(a.may_serve(at))
         self.assertEqual(b.remaining_seconds(at),1800)
@@ -50,6 +51,26 @@ class SprintRules(unittest.TestCase):
         self.assertEqual(r["suggestions"],[])
         self.assertEqual(r["ineligible"],["3"])
         with self.assertRaises(ValueError):suggest_pairs([p[0],p[0]])
+    def test_mutual_meeting_goals(self):
+        a=self.p(1,["a"],meeting_goals=frozenset({"boardgames"}),wanted_goals=frozenset({"chat"}))
+        b=self.p(2,["a"],meeting_goals=frozenset({"chat"}),wanted_goals=frozenset({"music"}))
+        self.assertEqual(suggest_pairs([a,b])["suggestions"],[])
+        b=replace(b,wanted_goals=frozenset({"boardgames"}))
+        self.assertEqual(len(suggest_pairs([a,b])["suggestions"]),1)
+    def test_booking_state(self):
+        booking=Booking("B","E","C","O","L","S",9800,self.at+timedelta(hours=4),"P")
+        with self.assertRaises(ValueError):propose_pair(booking,pair_id="P1")
+        with self.assertRaises(ValueError):verify_booking_payment(booking,replace(self.fact,amount_fen=1),at=self.at)
+        paid=verify_booking_payment(booking,self.fact,at=self.at)
+        self.assertEqual(verify_booking_payment(paid,self.fact,at=self.at),paid)
+        paired=propose_pair(paid,pair_id="P1")
+        accepted=accept_pair(paired,pair_id="P1")
+        with self.assertRaises(ValueError):reconfirm(accepted,pair_id="P1",both_accepted=False,at=self.at)
+        confirmed=reconfirm(accepted,pair_id="P1",both_accepted=True,at=self.at+timedelta(hours=1))
+        with self.assertRaises(ValueError):check_in(confirmed,at=self.at)
+        arrived=check_in(confirmed,at=booking.event_start)
+        self.assertEqual(arrived.state,"CHECKED_IN")
+        self.assertEqual(cancel_booking(paired).state,"REFUND_REVIEW")
     def test_confirm_reminder(self):
         self.assertFalse(pair_confirmed(first="ACCEPTED",second="PENDING"))
         self.assertTrue(pair_confirmed(first="ACCEPTED",second="ACCEPTED"))
