@@ -82,6 +82,25 @@ class Test(unittest.TestCase):
         with patch.object(d,"app",side_effect=mock):
             status,h,_=self.request("/recipes/manage/","POST",{},ck,origin="",referer=f.ORIGIN+"/recipes/manage/")
             self.assertEqual(status,"200 OK");self.assertEqual(h["Referrer-Policy"],"same-origin")
+    def test_admin_banner_and_create_entry(self):
+        from unittest.mock import patch
+        for name,role in (("staff1","read"),("reviewer1","admin")):
+            raw,_=f.issue(name,False,"")
+            ck=f.COOKIE+"="+raw
+            def mock(env,start):
+                admin=env["PATH_INFO"]=="/recipes/manage/"
+                return d.respond(start,"200 OK",d.page("测试","<h1>资料</h1>",admin))
+            with patch.object(d,"app",side_effect=mock):
+                status,h,body=self.request("/recipes/manage/" if role=="admin" else "/recipes/",cookie=ck)
+                self.assertEqual(status,"200 OK")
+                if role=="admin":
+                    self.assertIn("管理员模式",body);self.assertIn("＋ 新增产品",body)
+                    self.assertIn("href='/hq/catalog'",body)
+                    _,_,preview=self.request("/recipes/",cookie=ck)
+                    self.assertIn("管理员账号 · 员工页面预览",preview)
+                else:
+                    self.assertIn("员工模式 · 仅查询",body)
+                    self.assertNotIn("新增产品",body);self.assertNotIn("/hq/catalog",body)
     def test_rate_limit(self):
         for _ in range(8):f.fail("staff1")
         self.assertTrue(f.blocked("staff1"))

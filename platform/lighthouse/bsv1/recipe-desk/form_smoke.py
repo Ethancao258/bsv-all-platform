@@ -46,8 +46,11 @@ for _ in range(12):
 staffpw=json.loads(Path("/etc/bsv-staff1-credentials.json").read_text())["password"]
 adminpw=json.loads(Path("/etc/bsv-recipe-desk/form-admin.json").read_text())["password"]
 staff=client();admin=client()
-login(staff,"staff1",staffpw,True)
-login(admin,"reviewer1",adminpw)
+staff_home=login(staff,"staff1",staffpw,True)
+admin_home=login(admin,"reviewer1",adminpw)
+assert "员工模式 · 仅查询" in staff_home and "新增产品" not in staff_home
+assert "管理员模式" in admin_home and "＋ 新增产品" in admin_home and "href='/hq/catalog'" in admin_home
+print("ROLE_BANNER_AND_CANONICAL_CREATE_ENTRY_OK (HQ creation/publish not tested)")
 assert req(staff,"manage/")[0]==403
 assert req(staff,"manage/",{"csrf":"bad"})[0]==403
 status,listing,_=req(staff,"?kind=all")

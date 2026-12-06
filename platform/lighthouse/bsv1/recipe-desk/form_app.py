@@ -117,13 +117,19 @@ original_page=desk.page
 def page(title,body,admin=False):
     s=CURRENT.get()
     if s:
-        menu="<section style='padding:8px 12px;margin:8px 0'><div class='row'><b>"+E(s["username"])+" · "+("管理" if s["role"]=="admin" else "员工")+"</b><a href='/recipes/'>查询</a>"
-        if s["role"]=="admin":menu+="<a href='/recipes/manage/'>制作管理</a>"
-        menu+="<form method='post' action='/recipes/logout' style='margin-left:auto'><input type='hidden' name='csrf' value='"+E(s["csrf"])+"'><button>退出</button></form></div></section>"
+        managing=s["role"]=="admin" and admin
+        admin_preview=s["role"]=="admin" and not admin
+        mode="管理员模式" if managing else ("管理员账号 · 员工页面预览" if admin_preview else "员工模式 · 仅查询")
+        menu="<section class='role-panel "+("role-admin" if s["role"]=="admin" else "role-staff")+"'><div class='row'><strong class='mode-label'>"+mode+"</strong><span class='role-name'>"+E(s["username"])+"</span><form method='post' action='/recipes/logout' class='role-logout'><input type='hidden' name='csrf' value='"+E(s["csrf"])+"'><button>退出</button></form></div>"
+        if s["role"]=="admin":
+            menu+="<p>"+("你正在管理公司四店共用制作资料。已发布的修改将供员工查询。" if managing else "此处为查询预览，不会修改产品。")+"</p><nav class='role-actions'><a href='/recipes/manage/'>制作管理</a><a href='/recipes/'>员工查询预览</a><a class='new-product' href='/hq/catalog'>＋ 新增产品</a></nav><p class='role-hint'>新增产品通过原总部商品中心分配永久编号、审核及发布；可能需要总部身份登录。正式资料生效后返回本页刷新，成品与半成品自动显示。新增不等于顾客酒单上架。</p>"
+        else:
+            menu+="<p>查看总部制作标准及本店物料位置。</p>"
+        menu+="</section>"
         body=menu+body
     return original_page(title,body,admin)
 desk.page=page
-desk.CSS+="button,input,select{min-height:48px}a.item{min-height:44px;padding:10px 0}textarea{font-size:16px}a.tag{padding:8px 12px} @media(max-width:550px){main{padding:12px}.row{gap:8px}.row label{flex:1;min-width:140px}}"
+desk.CSS+="button,input,select{min-height:48px}a.item{min-height:44px;padding:10px 0}textarea{font-size:16px}a.tag{padding:8px 12px}.role-panel{padding:14px 16px;margin:8px 0 18px;border:1px solid #b8d0c1}.role-admin{background:#eaf3ed;border-left:5px solid #235b42}.role-staff{background:#f2f5f3}.mode-label{font-size:21px;color:#183e31}.role-name{font-size:14px;color:#52615a}.role-logout{margin-left:auto}.role-panel p{margin:8px 0}.role-actions{display:flex;flex-wrap:wrap;gap:8px}.role-actions a{min-height:48px;display:inline-flex;align-items:center;padding:9px 14px;border:1px solid #8ca69a;border-radius:8px;text-decoration:none;background:white}.role-actions .new-product{background:#205b4b;color:white;font-weight:700;border-color:#205b4b}.role-hint{font-size:14px;color:#43554b} @media(max-width:550px){main{padding:12px}.row{gap:8px}.row label{flex:1;min-width:140px}}"
 def same_origin_post(env):
     # Explicit foreign/opaque origins never pass. If Origin is omitted, require
     # an exact HTTPS same-origin Referer; no suffix or forwarded-host matching.
