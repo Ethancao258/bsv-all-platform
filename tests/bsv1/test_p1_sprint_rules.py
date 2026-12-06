@@ -25,6 +25,8 @@ class SprintRules(unittest.TestCase):
         at=self.at+timedelta(minutes=120)
         self.assertFalse(a.may_serve(at))
         self.assertEqual(b.remaining_seconds(at),1800)
+        self.assertEqual(a.remaining_seconds(at-timedelta(microseconds=1)),1)
+        self.assertEqual(a.remaining_seconds(at),0)
     def test_payment_scope_amount_eligibility(self):
         for kw in (dict(store_id="OTHER"),dict(fee_fen=1),dict(age_verified=False),
                    dict(member_verified=False),dict(payment=replace(self.fact,state="PENDING")),
@@ -64,8 +66,10 @@ class SprintRules(unittest.TestCase):
         paid=verify_booking_payment(booking,self.fact,at=self.at)
         self.assertEqual(verify_booking_payment(paid,self.fact,at=self.at),paid)
         paired=propose_pair(paid,pair_id="P1")
+        self.assertEqual(verify_booking_payment(paired,self.fact,at=self.at),paired)
         accepted=accept_pair(paired,pair_id="P1")
         with self.assertRaises(ValueError):reconfirm(accepted,pair_id="P1",both_accepted=False,at=self.at)
+        with self.assertRaises(ValueError):reconfirm(accepted,pair_id="P1",both_accepted=True,at=self.at)
         confirmed=reconfirm(accepted,pair_id="P1",both_accepted=True,at=self.at+timedelta(hours=1))
         with self.assertRaises(ValueError):check_in(confirmed,at=self.at)
         arrived=check_in(confirmed,at=booking.event_start)
@@ -75,10 +79,12 @@ class SprintRules(unittest.TestCase):
         self.assertFalse(pair_confirmed(first="ACCEPTED",second="PENDING"))
         self.assertTrue(pair_confirmed(first="ACCEPTED",second="ACCEPTED"))
         event=self.at+timedelta(hours=2)
-        a=confirmation_due(event_start=event,at=self.at,booking_id="B",state="AWAITING_RECONFIRMATION")
+        a=confirmation_due(event_start=event,at=self.at,booking_id="B",state="PAIR_ACCEPTED",both_accepted=True)
         self.assertIsNotNone(a)
-        self.assertEqual(a,confirmation_due(event_start=event,at=self.at+timedelta(minutes=1),booking_id="B",state="AWAITING_RECONFIRMATION"))
-        self.assertIsNone(confirmation_due(event_start=event,at=event,booking_id="B",state="AWAITING_RECONFIRMATION"))
+        self.assertIsNone(confirmation_due(event_start=event,at=self.at,booking_id="B",state="PAIR_ACCEPTED",both_accepted=False))
+        self.assertIsNone(confirmation_due(event_start=event,at=self.at,booking_id="B",state="RECONFIRMED",both_accepted=True))
+        self.assertEqual(a,confirmation_due(event_start=event,at=self.at+timedelta(minutes=1),booking_id="B",state="PAIR_ACCEPTED",both_accepted=True))
+        self.assertIsNone(confirmation_due(event_start=event,at=event,booking_id="B",state="PAIR_ACCEPTED",both_accepted=True))
     def test_providers_fail_closed(self):
         for call in (lambda:DisabledPaymentProvider().create(),lambda:DisabledCustomerProvider().exchange_login_code("x"),
                      lambda:DisabledSubscriptionProvider().send(),lambda:DisabledChannelProvider().query_order("x")):

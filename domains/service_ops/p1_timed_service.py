@@ -5,6 +5,7 @@ audit/outbox atomically. Never accept a browser-supplied payment fact or clock.
 """
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from math import ceil
 from integrations.payment.p1_provider_contract import PaymentFact, require_payment
 
 def require_aware(value: datetime):
@@ -31,7 +32,7 @@ class TimedService:
             raise ValueError("CLOCK_REGRESSION")
         if self.state != "ACTIVE":
             return 0
-        return max(0, int((self.ends_at - at).total_seconds()))
+        return max(0, ceil((self.ends_at - at).total_seconds()))
 
     def may_serve(self, at: datetime) -> bool:
         require_aware(at)

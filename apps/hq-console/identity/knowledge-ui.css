@@ -20,3 +20,6 @@
 
 /* A store selection is an explicit step, not a hidden default. */
 .knowledge-context select{min-height:52px}.knowledge-app button:focus-visible{outline-offset:3px}.knowledge-app button:active{transform:translateY(1px)}
+
+/* One ingredient row: name and amount first, location and notes full-width. */
+.knowledge-ingredient{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 12px}.knowledge-ingredient span{max-width:none}.knowledge-ingredient small{grid-column:1/-1;font-size:16px;line-height:1.5;color:#594f43;overflow-wrap:anywhere}

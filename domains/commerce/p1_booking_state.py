@@ -30,7 +30,7 @@ def verify_booking_payment(booking: Booking, fact: PaymentFact, *, at: datetime)
     valid_time(booking,at)
     require_payment(fact, order_id=booking.order_id, legal_entity_id=booking.legal_entity_id,
                     store_id=booking.store_id, amount_fen=booking.amount_fen)
-    if booking.payment_ref == fact.reference and booking.state == "PAID":
+    if booking.payment_ref == fact.reference and booking.payment_ref:
         return booking
     if booking.state != "PENDING_PAYMENT" or at >= booking.event_start:
         raise ValueError("BOOKING_PAYMENT_STATE_CONFLICT")
@@ -46,10 +46,12 @@ def accept_pair(booking: Booking, *, pair_id: str) -> Booking:
         raise ValueError("PAIR_STATE_CONFLICT")
     return replace(booking,state="PAIR_ACCEPTED")
 
-def reconfirm(booking: Booking, *, pair_id: str, both_accepted: bool, at: datetime) -> Booking:
+def reconfirm(booking: Booking, *, pair_id: str, both_accepted: bool, at: datetime, lead_minutes: int=180) -> Booking:
     valid_time(booking,at)
     # both_accepted is resolved by the trusted owner transaction for both bookings.
-    if booking.pair_id != pair_id or not pair_id or both_accepted is not True or booking.state not in {"PAIR_ACCEPTED","RECONFIRMED"} or at >= booking.event_start:
+    if type(lead_minutes) is not int or not 1 <= lead_minutes <= 10080:
+        raise ValueError("INVALID_REMINDER")
+    if booking.pair_id != pair_id or not pair_id or both_accepted is not True or booking.state not in {"PAIR_ACCEPTED","RECONFIRMED"} or not booking.event_start-timedelta(minutes=lead_minutes)<=at<booking.event_start:
         raise ValueError("CONFIRMATION_NOT_ALLOWED")
     return replace(booking,state="RECONFIRMED")
 

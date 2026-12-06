@@ -1,6 +1,6 @@
 """Candidate booking/matching core (#70); no I/O, paid status from trusted ledger.
 
-Exact maximum-cardinality then maximum shared-interest score for a small
+Exact maximum-cardinality then maximum normalized shared-interest score for a small
 single-event cohort (<=16). Bigger events must be split into approved time/venue
 cohorts or use a separately validated scalable solver. No sensitive inference.
 Pair suggestions are NOT confirmations or contact disclosure. Persist bookings,
@@ -49,7 +49,9 @@ def suggest_pairs(candidates: list[Candidate]) -> dict:
             shared=a.interests & b.interests
             slots=a.slots & b.slots
             if shared and slots:
-                edges[i,j]=(len(shared), sorted(slots)[0])
+                # Normalized similarity avoids rewarding profiles merely for selecting more tags.
+                similarity_bps = 10000 * len(shared) // len(a.interests | b.interests)
+                edges[i,j]=(similarity_bps, sorted(slots)[0], len(shared))
     @lru_cache(None)
     def solve(mask):
         if not mask:return (0,0,())
@@ -66,7 +68,7 @@ def suggest_pairs(candidates: list[Candidate]) -> dict:
     _,_,pairs=solve((1<<len(people))-1)
     used={i for pair in pairs for i in pair}
     return {"suggestions":[{"booking_ids":[people[i].booking_id,people[j].booking_id],
-                            "slot":edges[i,j][1],"shared_interest_count":edges[i,j][0]}
+                            "slot":edges[i,j][1],"shared_interest_count":edges[i,j][2],"similarity_bps":edges[i,j][0]}
                            for i,j in pairs],
             "unmatched":[p.booking_id for i,p in enumerate(people) if i not in used],
             "ineligible":sorted(p.booking_id for p in candidates if not eligible(p))}
@@ -75,13 +77,13 @@ def pair_confirmed(*, first: str, second: str) -> bool:
     return first == second == "ACCEPTED"
 
 def confirmation_due(*, event_start: datetime, at: datetime, booking_id: str,
-                     state: str, lead_minutes: int = 180) -> str | None:
+                     state: str, both_accepted: bool, lead_minutes: int = 180) -> str | None:
     # Scheduled worker uses this stable key to reserve one internal reminder.
     # Sending is separate, via an authorized provider and durable deduplication.
     if any(x.tzinfo is None or x.utcoffset() is None for x in (event_start,at)):
         raise ValueError("SERVER_TIME_REQUIRED")
     if type(lead_minutes) is not int or not 1 <= lead_minutes <= 10080 or not booking_id:
         raise ValueError("INVALID_REMINDER")
-    if state=="AWAITING_RECONFIRMATION" and event_start-timedelta(minutes=lead_minutes)<=at<event_start:
+    if state=="PAIR_ACCEPTED" and both_accepted is True and event_start-timedelta(minutes=lead_minutes)<=at<event_start:
         return "event-reconfirm:"+booking_id+":"+event_start.astimezone(timezone.utc).isoformat()
     return None
