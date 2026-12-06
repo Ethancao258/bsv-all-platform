@@ -8,8 +8,9 @@
 <script defer src="/hq-assets/knowledge-manager.js"></script>
 </head>
 <body><header><div class="brand"><a href="/">BAR ST. VINCENT</a><small>总部 · 商品管理</small></div><nav><a href="/">返回工作台</a><a href="/hq">总部权限</a></nav></header>
-<main class="catalog-main">
+<main class="catalog-main catalog-access-pending">
 <section class="catalog-title"><div><p class="eyebrow">BSV ALL / CATALOG</p><h1>产品与制作知识中心</h1><p>维护商品、套餐、制作资料及销售状态。</p></div><button id="refresh" type="button" class="secondary">刷新数据</button></section>
+<section id="catalogRole" class="catalog-role" aria-live="polite"><strong id="catalogRoleTitle">正在核验总部权限</strong><p id="catalogRoleText">通过原统一身份系统确认管理范围后，才开放数据维护。</p></section>
 <p id="notice" role="status" aria-live="polite">正在核验统一身份与活动目录…</p>
 <section id="recovery" hidden class="catalog-recovery" aria-labelledby="recoveryTitle"><h2 id="recoveryTitle" tabindex="-1"></h2><p id="recoveryText"></p><div id="recoveryActions"></div></section>
 <nav class="catalog-nav" aria-label="商品管理功能">
@@ -22,13 +23,15 @@
 <div class="catalog-toolbar" id="productToolbar">
 <label>分类<select id="domain"><option value="C">现场成品</option><option value="K">套餐组合</option><option value="P">预调半成品</option><option value="M">采购纯饮 / 供货物料</option><option value="R">配方耗用</option><option value="Q">门店报价</option><option value="T">门店注册（只读）</option></select></label>
 <label class="catalog-grow">搜索<input id="search" type="search" maxlength="100" placeholder="中文名称、英文名称或编号"></label>
-<button id="searchBtn" type="button" class="secondary">搜索</button><button id="newBtn" type="button" disabled>新增</button>
+<button id="searchBtn" type="button" class="secondary">搜索</button><button id="newBtn" type="button" disabled>＋ 新增产品</button>
 </div>
 <div class="catalog-work">
 <div class="catalog-list"><p id="total" class="small" aria-live="polite"></p><div id="records" aria-label="搜索结果"></div><div class="catalog-toolbar"><button id="prev" type="button" class="secondary" disabled>上一页</button><button id="next" type="button" class="secondary" disabled>下一页</button></div></div>
 <form id="edit" novalidate><div class="catalog-editor-head"><button type="button" id="backList" class="secondary" hidden>返回商品列表</button><button type="button" id="expandEdit" class="secondary" hidden>扩大编辑区域</button></div><h2 id="editTitle" tabindex="-1">选择一款商品或套餐</h2><p id="editStatus" class="small">资料编辑需要已授权的总部账号。</p>
-<label>变更类型<select id="kind"><option value="edit">修改资料</option><option value="create">新增资料</option><option value="retire">申请退役</option></select></label>
-<details class="catalog-meta"><summary>内部编号与关联信息</summary><label>固定编号<input id="record" readonly></label></details>
+<label>当前操作<select id="kind"><option value="edit">修改资料</option><option value="create">新增资料</option><option value="retire">申请退役</option></select></label>
+<input id="record" type="hidden" value="">
+<p id="autoIdNote" hidden class="catalog-id-note">永久编号由系统自动分配，不需要填写。</p>
+<details id="recordMeta" class="catalog-meta" hidden><summary>系统记录信息（只读）</summary><p>永久编号：<span id="recordDisplay"></span></p></details>
 <div id="knowledgeMount" hidden aria-label="制作方法及门店位置编辑"></div>
 <div id="editSections" class="catalog-section-tabs" aria-label="编辑内容分类"></div><div id="fieldFeedback" role="status" aria-live="polite"></div><div id="fields"></div>
 <div id="editActions"><p id="changeCount" class="small" aria-live="polite"></p><label>变更理由（至少8个字）<textarea id="reason" required minlength="8" maxlength="500" rows="2" placeholder="例如：更新门店实际使用的制作标准"></textarea></label><button id="submitEdit" disabled>检查并提交资料审核</button></div>

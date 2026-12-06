@@ -91,3 +91,6 @@
 .catalog-main #drafts .catalog-entry>strong{font-size:17px}.catalog-main #drafts .catalog-entry>p{overflow-wrap:anywhere}.catalog-main #drafts .catalog-entry>details{color:#675e53}.catalog-main #draftSummary{margin-top:12px}
 
 .catalog-main .km-actions{border-top:1px solid #ded2bd;padding-top:10px}.catalog-main .km-controls button{min-height:48px}.catalog-main .km-panel :focus-visible{outline-offset:3px}
+
+/* Keep unauthorized or unresolved pages out of the editing workflow. */
+.catalog-main.catalog-access-pending .catalog-nav,.catalog-main.catalog-access-pending .catalog-pane,.catalog-main.catalog-access-pending>details.panel{display:none!important}.catalog-main .catalog-role{border:1px solid #c8bba5;border-left:5px solid #9a6f3b;border-radius:9px;background:#fffdf9;padding:13px 16px;margin:12px 0}.catalog-main.catalog-access-ready .catalog-role{border-left-color:#245746;background:#eaf3ed}.catalog-main #catalogRoleTitle{font-size:1.25rem}.catalog-main #catalogRoleText{margin:5px 0}.catalog-main .catalog-id-note{background:#eaf3ed;color:#245746;padding:10px 12px;border-radius:8px}.catalog-main #newBtn{min-height:48px;background:#245746;color:white}.catalog-main #newBtn:disabled{opacity:.55}.catalog-main #recordDisplay{font-family:monospace}.catalog-main #editActions{position:sticky;bottom:0;background:#fffdf9;padding-bottom:12px}
