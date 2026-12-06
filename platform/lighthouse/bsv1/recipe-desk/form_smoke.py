@@ -64,6 +64,10 @@ st,detail,_=req(admin,"manage/?"+urlencode({"id":ids[0]}))
 assert st==200 and "保存并发布到四店" in detail and "保存草稿（不发布）" in detail
 assert req(admin,"manage/?"+urlencode({"id":ids[0],"history":"1"}))[0]==200
 assert req(staff,"manage/?"+urlencode({"id":ids[0],"history":"1"}))[0]==403
+st,export,_=req(admin,"manage/?export=1")
+assert st==200 and json.loads(export)["format"]=="BSV_RECIPE_INPUT_EXPORT_V1"
+assert req(staff,"manage/?export=1")[0]==403
+print("ADMIN_EXPORT_READ_OK; STAFF_EXPORT_DENIED")
 print("DRAFT_EDITOR_HISTORY_ACCESS_OK (actual saves still pending)")
 assert req(admin,"manage/",{"csrf":"invalid","confirm":"yes","source":"invalid"})[0]==403
 st,body,_=req(staff)

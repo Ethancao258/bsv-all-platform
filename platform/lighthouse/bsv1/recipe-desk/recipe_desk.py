@@ -168,6 +168,15 @@ def app(env,start):
         with conn() as c,c.cursor() as cur:
             if method=="GET":cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             source=current(cur)
+            if admin and method=="GET" and q.get("export",[""])[0]=="1":
+                # Export every saved record, including products removed from the active catalog.
+                result={"format":"BSV_RECIPE_INPUT_EXPORT_V1","active_source":source}
+                for table,key in (("recipe_desk_revision","revision_id"),("recipe_desk_draft_snapshot","draft_id")):
+                    cur.execute("SELECT to_jsonb(t) AS record FROM catalog."+table+" t ORDER BY "+key)
+                    result[table]=[x["record"] for x in cur.fetchall()]
+                payload=json.dumps(result,ensure_ascii=False,default=str,indent=2).encode("utf-8")
+                start("200 OK",[("Content-Type","application/json; charset=utf-8"),("Content-Length",str(len(payload))),("Content-Disposition",'attachment; filename="bsv-recipe-inputs.json"'),("Cache-Control","no-store"),("X-Content-Type-Options","nosniff")])
+                return [payload]
             if method=="POST":
                 if env.get("HTTP_ORIGIN")!=ORIGIN:return respond(start,"403 Forbidden")
                 size=int(env.get("CONTENT_LENGTH") or 0)
@@ -203,7 +212,9 @@ def app(env,start):
                 matches=[x for x in rows if (kind=="all" or x["id"].startswith(kind)) and (status=="all" or state(x)==status) and query in " ".join(str(x[k] or "") for k in ("id","name","en","category")).casefold()]
                 def opts(values,selected):return "".join("<option value='"+E(k)+"'"+(" selected" if k==selected else "")+">"+E(v)+"</option>" for k,v in values.items())
                 out="<h1>"+("制作标准维护" if admin else "查找酒品怎么做")+"</h1><form class='panel' method='get' action='"+root+"'><label>当前门店<select name='store'>"+opts(STORE_IDS,store)+"</select></label><div class='row'><input name='q' placeholder='搜索酒名、英文名或编号' value='"+E(query)+"'><button>搜索</button></div><div class='row'><label>产品类别<select name='kind'>"+opts({"C":"成品酒水","P":"半成品 / 预调原料","all":"全部资料"},kind)+"</select></label><label>发布状态<select name='status'>"+opts({"all":"全部",**labels},status)+"</select></label></div></form><p class='sub'>"+str(len(matches))+" / "+str(len(rows))+" 条现有成品及半成品 · "+STORE_IDS[store]+"</p>"
-                out+="<p class='sub'>"+("先维护今晚销售的成品。保存后四店刷新即可读取；位置说明按门店显示。" if admin else "选择所在门店，搜索酒品，优先阅读总部发布版本。待确认资料请与负责人核对。")+"</p><div class='product-list'>"
+                out+="<p class='sub'>"+("先维护今晚销售的成品。保存后四店刷新即可读取；位置说明按门店显示。" if admin else "选择所在门店，搜索酒品，优先阅读总部发布版本。待确认资料请与负责人核对。")+"</p>"
+                if admin:out+="<p><a href='/recipes/manage/?export=1'>导出全部人工录入及历史草稿（JSON）</a></p>"
+                out+="<div class='product-list'>"
                 for row in matches:
                     s=state(row)
                     out+="<article><a class='item' href='"+E(link(admin,row["id"],store))+"'>"+E(row["name"] or row["id"])+"</a><div class='statusline'><span class='tag'>"+labels[s]+"</span><small>"+E(" · ".join(str(row[k]) for k in ("id","en","category") if row[k]))+"</small></div></article>"

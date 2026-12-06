@@ -62,6 +62,17 @@ class Tests(unittest.TestCase):
             with patch.object(a,"drafts",return_value=[{"draft_id":9,"instructions":"未发布草稿","store_notes":{"BSVM":"草稿位置"}}]):
                 code,body=self.req("/recipes/manage/","recipe-admin:admin-pass",query="id=C000001&draft=9")
                 self.assertIn("未发布草稿",body);self.assertIn("草稿位置",body);self.assertIn("保存草稿",body)
+    def test_export_all_admin_only(self):
+        class ExportCursor(Cursor):
+            def fetchall(self):return [{"record":{"instructions":"人工输入","product_id":"C999999"}}]
+        class ExportConn(Conn):
+            def cursor(self):return ExportCursor()
+        with patch.object(a,"conn",return_value=ExportConn()),patch.object(a,"current",return_value="a"*64):
+            code,body=self.req("/recipes/manage/","recipe-admin:admin-pass",query="export=1")
+            self.assertEqual(code,"200 OK");data=json.loads(body)
+            self.assertEqual(data["recipe_desk_revision"][0]["product_id"],"C999999")
+            self.assertEqual(data["recipe_desk_draft_snapshot"][0]["instructions"],"人工输入")
+            self.assertEqual(self.req("/recipes/manage/","reviewer1:staff-pass",query="export=1")[0],"401 Unauthorized")
     def test_conflict_preserves_snapshot(self):
         f={"id":"C000001","source":"a"*64,"digest":"d"*64,"expected":"0","csrf":a.token(),"instructions":"待保存","confirm":"yes","action":"publish"}
         with patch.object(a,"conn",return_value=Conn()),patch.object(a,"current",return_value="a"*64),patch.object(a,"save_snapshot",return_value=11) as save,patch.object(a,"publish",side_effect=ValueError("已有更新")) as publish:
