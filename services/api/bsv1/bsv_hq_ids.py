@@ -21,7 +21,7 @@ def history_ids():
         cur.execute("SELECT DISTINCT record_id FROM audit.source_record_staff WHERE entity_table = ANY(%s)",([MAIN[p] for p in "CPMKRQ"],))
         return {str(row[0]) for row in cur.fetchall() if PAT.fullmatch(str(row[0]))}
 
-def allocate(root,prefix,actor,active_ids,requested=None,history=None):
+def verified_legacy_ids(root):
     if os.getenv("BSV_HQ_CATALOG_ID_HISTORY_VERIFIED")!="1":raise ValueError("历史ID未核验")
     legacy=root/"verified-legacy-ids.json"
     if not legacy.is_file() or legacy.is_symlink() or legacy.stat().st_mode&0o077:
@@ -31,7 +31,10 @@ def allocate(root,prefix,actor,active_ids,requested=None,history=None):
         raise ValueError("历史清单未经核验")
     if any(not isinstance(x,str) or not PAT.fullmatch(x) for x in info["ids"]):
         raise ValueError("历史ID格式异常")
-    used=(history_ids() if history is None else set(history))|set(info["ids"])|set(active_ids)
+    return set(info["ids"])
+
+def allocate(root,prefix,actor,active_ids,requested=None,history=None):
+    used=(history_ids() if history is None else set(history))|verified_legacy_ids(root)|set(active_ids)
     fd=os.open(root/"permanent-id-reservations.jsonl",os.O_CREAT|os.O_RDWR|os.O_APPEND|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"a+",encoding="utf-8") as f:
         fcntl.flock(f,fcntl.LOCK_EX);f.seek(0)

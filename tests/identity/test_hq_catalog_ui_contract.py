@@ -47,3 +47,9 @@ def test_operator_workflow_uses_canonical_login_and_focused_editor():
     assert '/api/v1/auth/isolated/login' in js and 'credentials:"same-origin"' in js
     assert 'catalog-work:not(.is-editing) #edit' in css
     assert 'id="kind" hidden' in html and 'id="retireAction"' in html
+
+
+def test_create_button_requires_server_id_readiness():
+    js=(ROOT/"apps/hq-console/identity/catalog.js").read_text()
+    assert '$("newBtn").disabled=!editable||!entryReadiness.id_ready' in js
+    assert 'release_verified:false' in js

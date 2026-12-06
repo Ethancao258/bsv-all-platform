@@ -334,6 +334,22 @@ def review_draft(root, key, entity, actor, body, active):
         save_json(file, data)
         return data
 
+def entry_readiness(path):
+    # Read-only checks. Do not allocate an ID or infer approval from a UI setting.
+    from bsv_hq_ids import verified_legacy_ids
+    from bsv_catalog_workbook_preview import _formula_index
+    try:
+        verified_legacy_ids(private_root())
+        id_ready=True
+    except (ValueError,OSError,HTTPException):id_ready=False
+    try:
+        formulas=bool(_formula_index(path))
+        p=Path(os.getenv("BSV_HQ_CATALOG_RECALCULATOR",""))
+        recalc_ready=not formulas or (p.is_absolute() and not p.is_symlink() and p.is_file() and p.stat().st_uid==0 and not p.stat().st_mode&0o022 and os.access(p,os.X_OK))
+    except (ValueError,OSError):recalc_ready=False
+    # Configured is not tested or production-approved. Never claim automatic release.
+    return {"id_ready":id_ready,"recalculator_configured":bool(recalc_ready),"release_verified":False}
+
 def install_catalog_routes(app, router, settings, grant_guard, person_for_subject, hq):
     def actor(request, action):
         from bsv_catalog_live import live_enabled
@@ -382,6 +398,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         rows = rows_for(path)
         return {"actor":tr, "legal_entity":entity, "active_sha256":digest,
                 "counts":{k[0]:len(v) for k,v in rows.items()},
+                "entry_readiness":entry_readiness(path),
                 "capabilities":{**{k:can_action(request,entity,a) and can_action(request,entity,"hq.catalog.confidential") for k,a in ACTIONS.items() if k!="read"}, "sale":os.getenv("BSV_APP_ENV")=="production" and can_action(request,entity,"hq.catalog.sale")},
                 "activation":("PRODUCTION" if os.getenv("BSV_APP_ENV")=="production" else "ISOLATED_RAW_ONLY")}
 

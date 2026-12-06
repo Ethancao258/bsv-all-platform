@@ -59,7 +59,7 @@ async function recoverBaseline(){
  const conflicts=changes.filter(x=>!d.editable_fields.includes(x.key)||String(row.fields[x.key]??"")!==x.before);
  function apply(decisions){
   if(active!==prior||selected?.id!==id||$("domain").value!==domain||$("reason").value!==reason||hasUnsavedSale()||changes.some(x=>[...$("fields").querySelectorAll("[data-field]")].find(i=>i.dataset.field===x.key)?.value!==x.after))throw new CatalogError("本次输入又有修改，请重新比较最新版本。",409,"STALE_BASELINE");
-  active=fresh.active_sha256;caps=fresh.capabilities;selected=row;allowedFields=d.editable_fields;renderEdit();for(const x of $("fields").querySelectorAll("[data-field]")){const change=changes.find(v=>v.key===x.dataset.field);if(change&&decisions[change.key]!=="latest")x.value=change.after;}$("reason").value=reason;clearSales();$("source").textContent="活动版本："+active+" · 当前管理者："+actor;$("saleState").textContent="请重新核对销售状态。";updateCount();closeRecovery();say("已保留确认后的修改并载入最新版本，请检查后提交。");showPane("products");setEditing(true);
+  active=fresh.active_sha256;caps=fresh.capabilities;entryReadiness=fresh.entry_readiness||{id_ready:false,recalculator_configured:false,release_verified:false};selected=row;allowedFields=d.editable_fields;renderEdit();for(const x of $("fields").querySelectorAll("[data-field]")){const change=changes.find(v=>v.key===x.dataset.field);if(change&&decisions[change.key]!=="latest")x.value=change.after;}$("reason").value=reason;clearSales();$("source").textContent="活动版本："+active+" · 当前管理者："+actor;$("saleState").textContent="请重新核对销售状态。";updateCount();closeRecovery();say("已保留确认后的修改并载入最新版本，请检查后提交。");showPane("products");setEditing(true);
  }
  if(!conflicts.length){apply({});return;}
  const decisions={};showRecovery("有 "+conflicts.length+" 项资料同时修改","逐项选择最终值。未经选择不会覆盖其他人的更新。");
@@ -116,7 +116,7 @@ $("catalogLoginForm").onsubmit=async e=>{
  finally{loginInProgress=false;$("catalogLoginSubmit").disabled=false;}
 };
 const categories=[["C","现场成品"],["P","预调半成品"],["K","套餐组合"],["M","供货物料"],["R","配方记录"],["Q","门店报价"],["T","门店注册"]];
-let categoryCounts={};
+let categoryCounts={},entryReadiness={id_ready:false,recalculator_configured:false,release_verified:false};
 function renderCategories(){
  $("categoryTiles").replaceChildren(...categories.slice(0,4).map(([key,label])=>{const btn=el("button");btn.type="button";btn.className="catalog-category secondary";btn.dataset.category=key;btn.setAttribute("aria-pressed",String($("domain").value===key));btn.append(el("strong",label),el("span",String(categoryCounts[key]??"—")+" 项"));btn.onclick=()=>{$("domain").value=key;$("domain").dispatchEvent(new Event("change"));};return btn;}));
 }
@@ -138,14 +138,15 @@ async function call(path,method="GET",body=null,raw=false){
 function run(fn){return async e=>{e?.preventDefault();const target=e?.currentTarget;const button=target?.tagName==="BUTTON"?target:target?.tagName==="FORM"?target.querySelector("button:not([type=button])"):null;if(button?.dataset.busy)return;if(button){button.dataset.busy="1";button.setAttribute("aria-busy","true");}try{await fn();}catch(err){say(detailError(err),true);errorRecovery(err);}finally{if(button){delete button.dataset.busy;button.removeAttribute("aria-busy");}}};}
 async function refresh(){
  if(!allowDiscard()||(hasUnsavedSale()&&!confirm("尚有未提交的上下架选择，是否放弃？")))return;
- setAccess("pending");$("saleReason").value="";active="";caps={};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
+ setAccess("pending");$("saleReason").value="";active="";caps={};entryReadiness={id_ready:false,recalculator_configured:false,release_verified:false};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
  $("preview").disabled=true;$("file").disabled=true;$("loadDrafts").disabled=true;$("rollback").querySelector("button").disabled=true;
  const data=await call("/status");active=data.active_sha256;caps=data.capabilities||{};actor=data.actor;setAccess("ready",data);
  $("saleTab").hidden=!caps.sale||!caps.draft;
  $("preview").disabled=!caps.draft;$("file").disabled=!caps.draft;$("rollback").querySelector("button").disabled=!caps.draft;
  $("loadDrafts").disabled=!caps.draft&&!caps.review;
  $("source").textContent="活动版本："+active+" · 当前管理者："+data.actor;
- categoryCounts=data.counts||{};renderCategories();$("counts").replaceChildren(...Object.keys(labels).map(k=>{let box=el("div",labels[k]);box.append(el("strong",data.counts[k]??0));return box;}));
+ entryReadiness=data.entry_readiness||{id_ready:false,recalculator_configured:false,release_verified:false};categoryCounts=data.counts||{};renderCategories();
+ $("publicationState").textContent=entryReadiness.release_verified?"正式发布已验证。":"正式发布尚未验收。现有制作说明请在制作标准维护中录入；不要批量录入新商品。"+(!entryReadiness.id_ready?" 自动编号待核验。":"")+(!entryReadiness.recalculator_configured?" 公式重算未配置。":"");$("counts").replaceChildren(...Object.keys(labels).map(k=>{let box=el("div",labels[k]);box.append(el("strong",data.counts[k]??0));return box;}));
  offset=0;await records();say(data.activation==="PRODUCTION"?"资料已加载。":"当前为演练模式；不可执行正式销售发布。");
  if(caps.sale&&caps.draft){try{await sales();}catch(error){$("saleState").textContent="销售状态暂不可用："+detailError(error);}}
  recoveredRequest=null;await recoverStoredReceipt();
@@ -164,7 +165,7 @@ async function records(){
  if(!d.items.length)$("records").append(el("p","没有匹配资料。"));
  clearEditor();
 }
-function selectRow(row){if(!allowDiscard())return;selected=row;$("kind").value="edit";defaultReason="日常维护："+row.name+"资料";$("reason").value=defaultReason;$("reasonPanel").open=false;renderEdit();for(const b of $("records").querySelectorAll("[data-record]"))b.setAttribute("aria-pressed",String(b.dataset.record===row.id));setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});}
+function selectRow(row){if(!allowDiscard())return;selected=row;$("kind").value="edit";defaultReason=("日常维护："+row.name+"商品资料").slice(0,500);$("reason").value=defaultReason;$("reasonPanel").open=false;renderEdit();for(const b of $("records").querySelectorAll("[data-record]"))b.setAttribute("aria-pressed",String(b.dataset.record===row.id));setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});}
 const groups=[
  ["基本信息",/名称|L[1-4]|系列|属性|风味|故事|过敏原|文案/],
  ["制作标准",/配方|制作|操作|工序|杯具|投料|投入物料|出品关联|份量|规格/],
@@ -196,7 +197,7 @@ function renderEdit(){
  $("editTitle").textContent=kind==="create"?"新增 "+labels[domain]:selected?.name||"选择资料";
  $("fields").replaceChildren();$("editSections").replaceChildren();$("fieldFeedback").textContent="";
  const editable=Boolean(active&&caps.draft&&allowedFields.length&&!readOnly);
- $("createAvailability").textContent=editable?"新增由系统分配永久编号，资料审核后才生效。":"当前类别未开放编辑或缺少相应权限。";
+ $("createAvailability").textContent=!editable?"当前类别未开放编辑或缺少相应权限。":!entryReadiness.id_ready?"系统编号未就绪，暂不能新增。无需手填编号。":"新增由系统分配永久编号，资料审核并发布后才生效。";
  $("editStatus").textContent=kind==="retire"?"退役只登记申请，不直接删除历史记录或自动下架。":editable?"修改字段后提交审核；资料和销售状态独立。":"当前仅可查看已授权资料。";
  $("editActions").hidden=!editable||(!selected&&kind!=="create");
  $("kind").disabled=!editable;
@@ -213,11 +214,11 @@ function renderEdit(){
   if(sections.size)showGroup(sections.has(activeGroup)?activeGroup:sections.keys().next().value);
  }
  updateCount();
- $("submitEdit").disabled=!editable||(!selected&&kind!=="create");$("newBtn").disabled=!editable;
+ $("submitEdit").disabled=!editable||(!selected&&kind!=="create");$("newBtn").disabled=!editable||!entryReadiness.id_ready;
  document.dispatchEvent(new CustomEvent("bsv:catalog-selection",{detail:{productId:kind==="edit"&&selected&&["C","P","K"].includes(domain)?selected.id:null,name:selected?.name||""}}));
 }
 async function draft(){
- const kind=$("kind").value,domain=$("domain").value,fields={};if(!active||!caps.draft)throw Error("需要资料编辑权限。");
+ const kind=$("kind").value,domain=$("domain").value,fields={};if(!active||!caps.draft)throw Error("需要资料编辑权限。");if(kind==="create"&&!entryReadiness.id_ready)throw new CatalogError("系统编号未就绪。",409,"ID_HISTORY_REQUIRED");
  for(const x of $("edit").querySelectorAll("[aria-invalid=true]"))x.removeAttribute("aria-invalid");$("fieldFeedback").textContent="";
  const inputs=[...$("fields").querySelectorAll("[data-field]")],get=k=>inputs.find(x=>x.dataset.field===k);
  if(kind==="create")for(const k of [requiredNames[domain],...(requiredExtra[domain]||[])]){const x=get(k);if(!x)throw Error("当前模板未开放必填项："+fieldName(k));if(!x.value.trim()){fieldIssue(x,"请先填写或选择"+fieldName(k)+"。");return;}}
@@ -295,7 +296,7 @@ function queueProductSearch(){clearTimeout(searchDelay);if(!active||pending||has
 $("search").addEventListener("compositionstart",()=>{searchComposing=true;clearTimeout(searchDelay);});$("search").addEventListener("compositionend",()=>{searchComposing=false;queueProductSearch();});$("search").addEventListener("input",queueProductSearch);
 $("refresh").onclick=run(refresh);$("domain").onchange=run(async()=>{if(!allowDiscard()){$("domain").value=priorDomain;return;}priorDomain=$("domain").value;offset=0;$("kind").value="edit";await records();});
 $("searchBtn").onclick=run(async()=>{clearTimeout(searchDelay);if(!allowDiscard())return;offset=0;await records();});$("search").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("searchBtn").click();}};$("prev").onclick=run(async()=>{if(!allowDiscard())return;offset=Math.max(0,offset-100);await records();});$("next").onclick=run(async()=>{if(!allowDiscard())return;offset+=100;await records();});
-$("newBtn").onclick=()=>{if(!active||!caps.draft||!allowedFields.length||$("domain").value==="T")return;if(!allowDiscard())return;selected=null;$("kind").value="create";defaultReason="新增"+labels[$("domain").value]+"资料，提交总部审核";$("reason").value=defaultReason;$("reasonPanel").open=false;priorKind="create";renderEdit();setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});};$("kind").onfocus=()=>{priorKind=$("kind").value;};$("kind").onchange=()=>{if(!allowDiscard()){$("kind").value=priorKind;return;}$("reason").value="";priorKind=$("kind").value;renderEdit();};$("edit").onsubmit=run(draft);
+$("newBtn").onclick=()=>{if(!active||!caps.draft||!allowedFields.length||$("domain").value==="T"||!entryReadiness.id_ready)return;if(!allowDiscard())return;selected=null;$("kind").value="create";defaultReason="新增"+labels[$("domain").value]+"资料，提交总部审核";$("reason").value=defaultReason;$("reasonPanel").open=false;priorKind="create";renderEdit();setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});};$("kind").onfocus=()=>{priorKind=$("kind").value;};$("kind").onchange=()=>{if(!allowDiscard()){$("kind").value=priorKind;return;}$("reason").value="";priorKind=$("kind").value;renderEdit();};$("edit").onsubmit=run(draft);
 $("retireAction").onclick=()=>{if(!selected||!caps.draft||!allowDiscard())return;$("kind").value="retire";defaultReason="";$("reason").value="";$("reasonPanel").open=true;renderEdit();$("reason").focus();};
 window.addEventListener("beforeunload",e=>{if(pending||hasUnsaved()||hasUnsavedSale()){e.preventDefault();e.returnValue="";}});
 $("preview").onclick=run(preview);$("file").onchange=()=>{excel=null;$("submitExcel").disabled=true;$("diff").replaceChildren();};

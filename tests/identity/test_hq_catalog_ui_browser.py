@@ -35,7 +35,7 @@ def test_catalog_operator_workflow(width):
             authorized=True
             return respond({"authenticated":True})
         if path.endswith("/status") and not authorized:return respond({"error":{"code":"FORBIDDEN","message":"Not authorized for this action/scope"}},403)
-        if path.endswith("/status"):return respond({"actor":"TR-FIXTURE","active_sha256":SHA,"activation":"PRODUCTION","counts":{"C":1,"T":1,"Q":1},"capabilities":{"draft":True,"review":True,"release":True,"sale":True}})
+        if path.endswith("/status"):return respond({"actor":"TR-FIXTURE","active_sha256":SHA,"activation":"PRODUCTION","entry_readiness":{"id_ready":True,"recalculator_configured":True,"release_verified":False},"counts":{"C":1,"T":1,"Q":1},"capabilities":{"draft":True,"review":True,"release":True,"sale":True}})
         if path.endswith("/records"):
             domain=parse_qs(url.query).get("domain",["C"])[0]
             items={"C":[product],"T":[store],"Q":[quote]}.get(domain,[])
