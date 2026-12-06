@@ -12,9 +12,9 @@ const hints={"配方文字":"填写标准用料及比例。","完整制作步骤
 class CatalogError extends Error{constructor(message,status=0,code="",unknown=false){super(message);this.status=status;this.code=code;this.unknown=unknown;}}
 function fieldName(k){return ({出品关联ID:"关联出品",投入物料ID:"投入物料",商品ID:"关联商品",门店ID:"适用门店"})[k]||k;}
 function showGroup(title){activeGroup=title;for(const x of $("fields").querySelectorAll(".catalog-field-group"))x.hidden=x.dataset.group!==title;for(const b of $("editSections").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.group===title));}
-function fieldIssue(input,message){const group=input.closest(".catalog-field-group");if(group)showGroup(group.dataset.group);input.setAttribute("aria-invalid","true");$("fieldFeedback").textContent=message;input.focus();input.scrollIntoView({block:"nearest"});say(message,true);}
+function fieldIssue(input,message){if(input.id==="reason")$("reasonPanel").open=true;const group=input.closest(".catalog-field-group");if(group)showGroup(group.dataset.group);input.setAttribute("aria-invalid","true");$("fieldFeedback").textContent=message;input.focus();input.scrollIntoView({block:"nearest"});say(message,true);}
 function updateCount(){const n=[...$("fields").querySelectorAll("[data-field]")].filter(x=>x.value!==x.dataset.original).length;$("changeCount").textContent=n?"已修改 "+n+" 项 · 提交前可检查修改清单":"尚未修改资料";}
-function setEditing(value){const work=document.querySelector(".catalog-work");work.classList.toggle("is-editing",value);if(!value)work.classList.remove("is-expanded");$("backList").hidden=!value;$("expandEdit").hidden=!value;$("expandEdit").textContent="扩大编辑区域";$("productToolbar").classList.toggle("mobile-hide",value);}
+function setEditing(value){const work=document.querySelector(".catalog-work");work.classList.toggle("is-editing",value);work.classList.remove("is-expanded");$("backList").hidden=!value;$("expandEdit").hidden=true;$("productToolbar").classList.toggle("mobile-hide",value);if(value){$("editTitle").focus({preventScroll:true});$("edit").scrollIntoView({block:"start"});}}
 function showRecovery(title,copy,actions=[]){$("recovery").hidden=false;$("recoveryTitle").textContent=title;$("recoveryText").textContent=copy;$("recoveryActions").replaceChildren();for(const [label,fn] of actions){const b=el("button",label);b.type="button";b.className="secondary";b.onclick=run(fn);$("recoveryActions").append(b);}$("recoveryTitle").focus({preventScroll:true});$("recovery").scrollIntoView({block:"nearest"});}
 let recoveredRequest=null;
 function receiptStorageKey(who){return "bsv.catalog.pending.v1:"+who;}
@@ -41,8 +41,8 @@ async function resolveStoredReceipt(data){
 }
 function errorRecovery(err){
  if(pending&&(err.unknown||err.status>=500)){showRecovery("需要确认本次提交结果","输入已保留。不要重复新建草稿，核对同一次提交即可。",[["核对并继续",sendPending]]);return;}
- if(err.status===401){if(!active)setAccess("denied");showRecovery("登录已过期","请在个人中心重新登录后回来，保留当前页面，不必重新填写。",pending?[["重新登录后核对提交",sendPending]]:[]);const a=el("a","打开个人中心");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
- if(err.status===403){if(!active)setAccess("denied");showRecovery("总部权限未通过","使用原公司统一身份登录，核对所属法人和总部商品授权。现有制作中心的独立账号不能代替总部认证。",pending?[["恢复原账号权限后核对",sendPending]]:[["重新核验权限",refresh]]);const a=el("a","打开原统一身份入口");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
+ if(err.status===401){if(!active){setAccess("denied");openCatalogLogin();}showRecovery("登录已过期","请在个人中心重新登录后回来，保留当前页面，不必重新填写。",pending?[["重新登录后核对提交",sendPending]]:[]);const a=el("a","打开个人中心");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
+ if(err.status===403){if(!active){setAccess("denied");openCatalogLogin("请使用原统一身份账号，不是制作中心的独立密码。");}showRecovery("总部权限未通过","使用原公司统一身份登录，核对所属法人和总部商品授权。现有制作中心的独立账号不能代替总部认证。",pending?[["恢复原账号权限后核对",sendPending]]:[["重新核验权限",refresh]]);const a=el("a","打开原统一身份入口");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
  if(err.code==="ID_HISTORY_REQUIRED"){showRecovery("系统暂不能分配永久编号","已保留本页输入。需要总部核验历史编号账本；不要手填、猜测或重复创建编号。",[["返回继续编辑",async()=>closeRecovery()]]);return;}
  if(err.code==="STALE_BASELINE"){showRecovery("资料版本已经更新","不会覆盖其他人的修改。当前输入保留，请核对服务器最新值，再决定是否合并。",[["比较最新资料",recoverBaseline]]);return;}
  if(err.code==="PREPARE_BUSY"||err.code==="ALREADY_REVIEWED"||err.code==="REVIEW_REQUIRED"||err.code==="PACKAGE_REQUIRED"){showRecovery("请先核对审批进度","此步骤可能已经处理；从实际审批状态继续。",[["查看审批",async()=>{showPane("approvals");await drafts();closeRecovery();}]]);return;}
@@ -69,7 +69,7 @@ async function recoverBaseline(){
  box.append(applyButton);
 }
 function freezePending(value){const nodes=[...$("edit").querySelectorAll("input,textarea,select,button"),...$("productToolbar").querySelectorAll("input,select,button"),...$("saleForm").querySelectorAll("textarea,button"),...$("saleRows").querySelectorAll("button"),$("refresh"),$("prev"),$("next"),$("saleRefresh"),$("saleSearch")];for(const x of nodes){if(value){x.dataset.wasDisabled=String(x.disabled);x.disabled=true;}else if("wasDisabled" in x.dataset){x.disabled=x.dataset.wasDisabled==="true";delete x.dataset.wasDisabled;}}}
-async function sendPending(){const request=pending;if(!request||request.sending)return;request.sending=true;say("正在核对本次提交…");try{const current=await call("/status");if(current.actor!==request.actor)throw new CatalogError("必须使用最初提交的账号核对。",403,"ACTOR_CHANGED");const result=await call("/drafts","POST",request.payload);forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);closeRecovery();if(request.payload.kind==="sale"){$("saleList").value="";$("saleUnlist").value="";$("saleReason").value="";renderSaleSelection();renderSaleRows();say("销售审批已提交："+result.id+"；尚未发布。");}else{$("reason").value="";for(const x of $("fields").querySelectorAll("[data-field]"))x.dataset.original=x.value;updateCount();say(request.payload.kind==="create"&&result.record_id?"新增草稿已保存，系统分配永久编号："+result.record_id+"。审核发布后生效。":"草稿已提交："+result.id+"；未生效。");}setEditing(false);showPane("approvals");try{await drafts();}catch(e){showRecovery("提交已确认","审批列表暂未加载，不要重新提交。",[["刷新审批",drafts]]);}}catch(error){if(error.unknown||error.status>=500)request.uncertain=true;if(!error.unknown&&error.status<500&&!(request.uncertain&&(error.status===401||error.status===403||error.status===0))){forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);}throw error;}finally{request.sending=false;}}
+async function sendPending(){const request=pending;if(!request||request.sending)return;request.sending=true;say("正在核对本次提交…");try{const current=await call("/status");if(current.actor!==request.actor)throw new CatalogError("必须使用最初提交的账号核对。",403,"ACTOR_CHANGED");const result=await call("/drafts","POST",request.payload);forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);closeRecovery();if(request.payload.kind==="sale"){$("saleList").value="";$("saleUnlist").value="";$("saleReason").value="";renderSaleSelection();renderSaleRows();say("销售审批已提交："+result.id+"；尚未发布。");}else{defaultReason="";$("reason").value="";for(const x of $("fields").querySelectorAll("[data-field]"))x.dataset.original=x.value;updateCount();say(request.payload.kind==="create"&&result.record_id?"新增草稿已保存，系统分配永久编号："+result.record_id+"。审核发布后生效。":"草稿已提交："+result.id+"；未生效。");}setEditing(false);showPane("approvals");try{await drafts();}catch(e){showRecovery("提交已确认","审批列表暂未加载，不要重新提交。",[["刷新审批",drafts]]);}}catch(error){if(error.unknown||error.status>=500)request.uncertain=true;if(!error.unknown&&error.status<500&&!(request.uncertain&&(error.status===401||error.status===403||error.status===0))){forgetReceipt(request.actor,request.payload.request_id);pending=null;freezePending(false);}throw error;}finally{request.sending=false;}}
 async function submitOnce(payload){if(recoveredRequest){await recoverStoredReceipt();return;}if(pending)throw new CatalogError("请先核对上一笔提交。",0,"PENDING_RECEIPT",true);if(!globalThis.crypto?.randomUUID)throw new CatalogError("请通过正式HTTPS网页提交。");pending={actor,payload:{...payload,expected_actor:actor,request_id:crypto.randomUUID().replaceAll("-","")}};rememberReceipt(actor,pending.payload.request_id);freezePending(true);await sendPending();}
 const paneButtons=[...document.querySelectorAll("[data-catalog-view]")];
 function showPane(name){
@@ -79,10 +79,11 @@ function showPane(name){
 }
 for(const b of paneButtons)b.addEventListener("click",()=>{if(!b.hidden){showPane(b.dataset.catalogView);if(b.dataset.catalogView==="approvals"&&(caps.draft||caps.review))run(drafts)();}});
 const tokens=id=>$(id).value.trim().split(/[\s,，、]+/).filter(Boolean);
-const hasUnsaved=()=>[...$("fields").querySelectorAll("[data-field]")].some(x=>x.value!==x.dataset.original)||Boolean($("reason").value.trim())||Boolean(window.BSVKnowledgeManager?.hasUnsaved());
+let defaultReason="";
+const hasUnsaved=()=>[...$("fields").querySelectorAll("[data-field]")].some(x=>x.value!==x.dataset.original)||$("reason").value!==defaultReason||Boolean(window.BSVKnowledgeManager?.hasUnsaved());
 function allowDiscard(){if(window.BSVKnowledgeManager?.hasPending()){say("请先在制作知识区域核对上一笔提交。",true);return false;}if(pending){errorRecovery(new CatalogError("先核对提交。",0,"PENDING_RECEIPT",true));return false;}return !hasUnsaved()||confirm("当前编辑尚未提交，是否放弃？");}
 function hasUnsavedSale(){return Boolean(tokens("saleList").length||tokens("saleUnlist").length||$("saleReason").value.trim());}
-function clearEditor(){selected=null;$("reason").value="";$("kind").value="edit";activeGroup="";renderEdit();setEditing(false);}
+function clearEditor(){selected=null;defaultReason="";$("reason").value="";$("kind").value="edit";activeGroup="";$("reasonPanel").open=false;renderEdit();setEditing(false);}
 function clearSales(){saleItems=[];saleReady=false;saleSeq++;$("saleList").value="";$("saleUnlist").value="";$("saleRows").replaceChildren();$("saleSubmit").disabled=true;renderSaleSelection();}
 function detailError(error){if(error?.status===401)return "总部登录已失效，请使用原公司账号重新登录。";if(error?.status===403)return "总部商品权限未通过，请核对原统一身份及法人授权。";if(error?.code==="ID_HISTORY_REQUIRED")return "永久编号历史尚未核验。系统已阻止新增，请联系总部处理编号账本，无需手填编号。";return error?.message||"操作失败，请检查连接及权限。";}
 function setAccess(state,data=null){
@@ -91,7 +92,36 @@ function setAccess(state,data=null){
  $("catalogRoleTitle").textContent=state==="ready"?(caps.draft?"管理员模式":"总部只读模式"):state==="denied"?"总部商品权限未通过":"正在核验总部权限";
  $("catalogRoleText").textContent=state==="ready"?("统一身份："+data.actor+" · "+(data.legal_entity||"授权法人")+" · "+(caps.draft?"可维护资料；审核与正式发布按实际权限执行。":"当前账号只能查看授权资料。")):state==="denied"?"制作中心的独立登录并不等于总部授权。请使用原统一身份登录，不要在此页重复录入。":"正在确认真实数据版本及权限。";
  main.classList.toggle("catalog-access-ready",state==="ready");
+ $("switchIdentity").hidden=state!=="ready";
+ if(state==="ready"){$("catalogLogin").hidden=true;$("catalogPassword").value="";$("catalogLoginMessage").textContent="";}
 }
+let loginInProgress=false;
+function openCatalogLogin(message=""){
+ $("catalogLogin").hidden=false;$("catalogLoginMessage").textContent=message;
+ $("catalogUsername").focus({preventScroll:true});$("catalogLogin").scrollIntoView({block:"nearest"});
+}
+$("switchIdentity").onclick=()=>{if(!allowDiscard()||hasUnsavedSale()||recoveredRequest)return;openCatalogLogin("登录成功后会重新核验账号及权限。");};
+$("catalogLoginForm").onsubmit=async e=>{
+ e.preventDefault();if(loginInProgress)return;
+ if(pending||recoveredRequest||hasUnsaved()||hasUnsavedSale()){$("catalogLoginMessage").textContent="先保留并核对当前编辑；不能在未确认的提交期间切换账号。";return;}
+ loginInProgress=true;$("catalogLoginSubmit").disabled=true;
+ try{
+  const username=$("catalogUsername").value.trim(),password=$("catalogPassword").value;
+  const res=await fetch("/api/v1/auth/isolated/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({username,password})});
+  $("catalogPassword").value="";
+  if(!res.ok){$("catalogLoginMessage").textContent=res.status===404?"当前身份提供方不支持本页密码登录，请使用原身份入口。":res.status===429?"登录过于频繁，请稍后再试。":"登录未通过，请核对原公司账号和密码。";return;}
+  await refresh();
+  if(!active)openCatalogLogin("登录成功，但总部商品数据尚未获得授权。");
+ }catch(err){$("catalogPassword").value="";if(err.status===403||err.status===401)errorRecovery(err);$("catalogLoginMessage").textContent=detailError(err);}
+ finally{loginInProgress=false;$("catalogLoginSubmit").disabled=false;}
+};
+const categories=[["C","现场成品"],["P","预调半成品"],["K","套餐组合"],["M","供货物料"],["R","配方记录"],["Q","门店报价"],["T","门店注册"]];
+let categoryCounts={};
+function renderCategories(){
+ $("categoryTiles").replaceChildren(...categories.slice(0,4).map(([key,label])=>{const btn=el("button");btn.type="button";btn.className="catalog-category secondary";btn.dataset.category=key;btn.setAttribute("aria-pressed",String($("domain").value===key));btn.append(el("strong",label),el("span",String(categoryCounts[key]??"—")+" 项"));btn.onclick=()=>{$("domain").value=key;$("domain").dispatchEvent(new Event("change"));};return btn;}));
+}
+function syncCategory(){for(const btn of $("categoryTiles").children)btn.setAttribute("aria-pressed",String(btn.dataset.category===$("domain").value));}
+
 
 const kindLabels={edit:"修改资料",create:"新增资料",excel:"Excel批量修改",retire:"退役申请",rollback:"版本恢复",sale:"商品上下架"};
 const csrf=()=>decodeURIComponent((document.cookie.split("; ").find(x=>x.startsWith("bsv_csrf="))||"").split("=").slice(1).join("="));
@@ -115,14 +145,14 @@ async function refresh(){
  $("preview").disabled=!caps.draft;$("file").disabled=!caps.draft;$("rollback").querySelector("button").disabled=!caps.draft;
  $("loadDrafts").disabled=!caps.draft&&!caps.review;
  $("source").textContent="活动版本："+active+" · 当前管理者："+data.actor;
- $("counts").replaceChildren(...Object.keys(labels).map(k=>{let box=el("div",labels[k]);box.append(el("strong",data.counts[k]??0));return box;}));
+ categoryCounts=data.counts||{};renderCategories();$("counts").replaceChildren(...Object.keys(labels).map(k=>{let box=el("div",labels[k]);box.append(el("strong",data.counts[k]??0));return box;}));
  offset=0;await records();say(data.activation==="PRODUCTION"?"资料已加载。":"当前为演练模式；不可执行正式销售发布。");
  if(caps.sale&&caps.draft){try{await sales();}catch(error){$("saleState").textContent="销售状态暂不可用："+detailError(error);}}
  recoveredRequest=null;await recoverStoredReceipt();
 }
 async function records(){
  if(!active)throw Error("请先核验活动版本。");
- const domain=$("domain").value,requestActive=active,seq=++recordSeq;
+ const domain=$("domain").value,requestActive=active,seq=++recordSeq;syncCategory();
  allowedFields=[];clearEditor();$("records").replaceChildren();$("total").textContent="正在加载…";$("prev").disabled=true;$("next").disabled=true;
  const d=await call("/records?"+new URLSearchParams({domain,q:$("search").value,offset}));
  if(seq!==recordSeq||domain!==$("domain").value||active!==requestActive)return;
@@ -134,7 +164,7 @@ async function records(){
  if(!d.items.length)$("records").append(el("p","没有匹配资料。"));
  clearEditor();
 }
-function selectRow(row){if(!allowDiscard())return;selected=row;$("reason").value="";$("kind").value="edit";renderEdit();for(const b of $("records").querySelectorAll("[data-record]"))b.setAttribute("aria-pressed",String(b.dataset.record===row.id));setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});}
+function selectRow(row){if(!allowDiscard())return;selected=row;$("kind").value="edit";defaultReason="日常维护："+row.name+"资料";$("reason").value=defaultReason;$("reasonPanel").open=false;renderEdit();for(const b of $("records").querySelectorAll("[data-record]"))b.setAttribute("aria-pressed",String(b.dataset.record===row.id));setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});}
 const groups=[
  ["基本信息",/名称|L[1-4]|系列|属性|风味|故事|过敏原|文案/],
  ["制作标准",/配方|制作|操作|工序|杯具|投料|投入物料|出品关联|份量|规格/],
@@ -161,9 +191,12 @@ function renderEdit(){
  $("recordMeta").hidden=kind==="create"||!selected;
  $("recordDisplay").textContent=kind==="create"?"":selected?.id||"";
  $("newBtn").textContent="＋ 新增"+(domain==="C"?"产品":labels[domain]);
+ $("editorMode").textContent=kind==="create"?"新增资料 · 未生效":kind==="retire"?"停用申请 · 保留历史":"编辑现有资料";
+ $("retireAction").hidden=kind!=="edit"||!selected||!caps.draft||readOnly;
  $("editTitle").textContent=kind==="create"?"新增 "+labels[domain]:selected?.name||"选择资料";
  $("fields").replaceChildren();$("editSections").replaceChildren();$("fieldFeedback").textContent="";
  const editable=Boolean(active&&caps.draft&&allowedFields.length&&!readOnly);
+ $("createAvailability").textContent=editable?"新增由系统分配永久编号，资料审核后才生效。":"当前类别未开放编辑或缺少相应权限。";
  $("editStatus").textContent=kind==="retire"?"退役只登记申请，不直接删除历史记录或自动下架。":editable?"修改字段后提交审核；资料和销售状态独立。":"当前仅可查看已授权资料。";
  $("editActions").hidden=!editable||(!selected&&kind!=="create");
  $("kind").disabled=!editable;
@@ -262,7 +295,8 @@ function queueProductSearch(){clearTimeout(searchDelay);if(!active||pending||has
 $("search").addEventListener("compositionstart",()=>{searchComposing=true;clearTimeout(searchDelay);});$("search").addEventListener("compositionend",()=>{searchComposing=false;queueProductSearch();});$("search").addEventListener("input",queueProductSearch);
 $("refresh").onclick=run(refresh);$("domain").onchange=run(async()=>{if(!allowDiscard()){$("domain").value=priorDomain;return;}priorDomain=$("domain").value;offset=0;$("kind").value="edit";await records();});
 $("searchBtn").onclick=run(async()=>{clearTimeout(searchDelay);if(!allowDiscard())return;offset=0;await records();});$("search").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("searchBtn").click();}};$("prev").onclick=run(async()=>{if(!allowDiscard())return;offset=Math.max(0,offset-100);await records();});$("next").onclick=run(async()=>{if(!allowDiscard())return;offset+=100;await records();});
-$("newBtn").onclick=()=>{if(!active||!caps.draft||!allowedFields.length||$("domain").value==="T")return;if(!allowDiscard())return;selected=null;$("reason").value="";$("kind").value="create";priorKind="create";renderEdit();setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});};$("kind").onfocus=()=>{priorKind=$("kind").value;};$("kind").onchange=()=>{if(!allowDiscard()){$("kind").value=priorKind;return;}$("reason").value="";priorKind=$("kind").value;renderEdit();};$("edit").onsubmit=run(draft);
+$("newBtn").onclick=()=>{if(!active||!caps.draft||!allowedFields.length||$("domain").value==="T")return;if(!allowDiscard())return;selected=null;$("kind").value="create";defaultReason="新增"+labels[$("domain").value]+"资料，提交总部审核";$("reason").value=defaultReason;$("reasonPanel").open=false;priorKind="create";renderEdit();setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});};$("kind").onfocus=()=>{priorKind=$("kind").value;};$("kind").onchange=()=>{if(!allowDiscard()){$("kind").value=priorKind;return;}$("reason").value="";priorKind=$("kind").value;renderEdit();};$("edit").onsubmit=run(draft);
+$("retireAction").onclick=()=>{if(!selected||!caps.draft||!allowDiscard())return;$("kind").value="retire";defaultReason="";$("reason").value="";$("reasonPanel").open=true;renderEdit();$("reason").focus();};
 window.addEventListener("beforeunload",e=>{if(pending||hasUnsaved()||hasUnsavedSale()){e.preventDefault();e.returnValue="";}});
 $("preview").onclick=run(preview);$("file").onchange=()=>{excel=null;$("submitExcel").disabled=true;$("diff").replaceChildren();};
 $("submitExcel").onclick=run(async()=>{if(!excel)throw Error("请先预览。");const {file,data}=excel;const d=await call("/excel-drafts?"+new URLSearchParams({sha:data.source_sha256,baseline:data.baseline_sha256}),"POST",file,true);$("submitExcel").disabled=true;say("Excel草稿已提交："+d.id+"；未发布。");await drafts();});

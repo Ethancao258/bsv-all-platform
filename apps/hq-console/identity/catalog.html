@@ -10,7 +10,8 @@
 <body><header><div class="brand"><a href="/">BAR ST. VINCENT</a><small>总部 · 商品管理</small></div><nav><a href="/">返回工作台</a><a href="/hq">总部权限</a></nav></header>
 <main class="catalog-main catalog-access-pending">
 <section class="catalog-title"><div><p class="eyebrow">BSV ALL / CATALOG</p><h1>产品与制作知识中心</h1><p>维护商品、套餐、制作资料及销售状态。</p></div><button id="refresh" type="button" class="secondary">刷新数据</button></section>
-<section id="catalogRole" class="catalog-role" aria-live="polite"><strong id="catalogRoleTitle">正在核验总部权限</strong><p id="catalogRoleText">通过原统一身份系统确认管理范围后，才开放数据维护。</p></section>
+<section id="catalogRole" class="catalog-role" aria-live="polite"><div><strong id="catalogRoleTitle">正在核验总部权限</strong><p id="catalogRoleText">通过原统一身份系统确认管理范围后，才开放数据维护。</p></div><button id="switchIdentity" type="button" class="secondary" hidden>切换账号</button></section>
+<section id="catalogLogin" class="catalog-login" hidden aria-labelledby="loginTitle"><h2 id="loginTitle">使用公司原账号登录</h2><p>使用统一身份系统中的账号及密码，而非制作中心的独立过渡密码。</p><form id="catalogLoginForm"><label>账号<input id="catalogUsername" autocomplete="username" required maxlength="64" autocapitalize="none" spellcheck="false"></label><label>密码<input id="catalogPassword" type="password" autocomplete="current-password" required maxlength="128"></label><button id="catalogLoginSubmit">登录并核验权限</button></form><p id="catalogLoginMessage" role="status"></p><p><a href="/recipes/manage/">返回现有制作标准维护</a> · <a href="/staff">原身份入口</a></p></section>
 <p id="notice" role="status" aria-live="polite">正在核验统一身份与活动目录…</p>
 <section id="recovery" hidden class="catalog-recovery" aria-labelledby="recoveryTitle"><h2 id="recoveryTitle" tabindex="-1"></h2><p id="recoveryText"></p><div id="recoveryActions"></div></section>
 <nav class="catalog-nav" aria-label="商品管理功能">
@@ -20,21 +21,21 @@
 <button type="button" data-catalog-view="import">批量导入</button>
 </nav>
 <section class="panel catalog-pane" data-catalog-pane="products">
-<div class="catalog-toolbar" id="productToolbar">
-<label>分类<select id="domain"><option value="C">现场成品</option><option value="K">套餐组合</option><option value="P">预调半成品</option><option value="M">采购纯饮 / 供货物料</option><option value="R">配方耗用</option><option value="Q">门店报价</option><option value="T">门店注册（只读）</option></select></label>
+<div id="productToolbar"><div class="catalog-library-heading"><div><h2>商品资料</h2><p class="small">选择类别，再搜索或新增。</p></div><button id="newBtn" type="button" disabled>＋ 新增产品</button></div><div id="categoryTiles" class="catalog-categories" aria-label="产品分类"></div><div class="catalog-toolbar catalog-search-bar">
+<label class="catalog-domain-advanced">分类<select id="domain"><option value="C">现场成品</option><option value="K">套餐组合</option><option value="P">预调半成品</option><option value="M">采购纯饮 / 供货物料</option><option value="R">配方耗用</option><option value="Q">门店报价</option><option value="T">门店注册（只读）</option></select></label>
 <label class="catalog-grow">搜索<input id="search" type="search" maxlength="100" placeholder="中文名称、英文名称或编号"></label>
-<button id="searchBtn" type="button" class="secondary">搜索</button><button id="newBtn" type="button" disabled>＋ 新增产品</button>
-</div>
+<button id="searchBtn" type="button" class="secondary">搜索</button></div>
+<p id="createAvailability" class="small" aria-live="polite"></p></div>
 <div class="catalog-work">
 <div class="catalog-list"><p id="total" class="small" aria-live="polite"></p><div id="records" aria-label="搜索结果"></div><div class="catalog-toolbar"><button id="prev" type="button" class="secondary" disabled>上一页</button><button id="next" type="button" class="secondary" disabled>下一页</button></div></div>
 <form id="edit" novalidate><div class="catalog-editor-head"><button type="button" id="backList" class="secondary" hidden>返回商品列表</button><button type="button" id="expandEdit" class="secondary" hidden>扩大编辑区域</button></div><h2 id="editTitle" tabindex="-1">选择一款商品或套餐</h2><p id="editStatus" class="small">资料编辑需要已授权的总部账号。</p>
-<label>当前操作<select id="kind"><option value="edit">修改资料</option><option value="create">新增资料</option><option value="retire">申请退役</option></select></label>
+<select id="kind" hidden aria-label="内部操作类型"><option value="edit">修改资料</option><option value="create">新增资料</option><option value="retire">申请退役</option></select><div class="catalog-edit-summary"><span id="editorMode"></span><button type="button" id="retireAction" class="secondary" hidden>申请停用</button></div>
 <input id="record" type="hidden" value="">
 <p id="autoIdNote" hidden class="catalog-id-note">永久编号由系统自动分配，不需要填写。</p>
 <details id="recordMeta" class="catalog-meta" hidden><summary>系统记录信息（只读）</summary><p>永久编号：<span id="recordDisplay"></span></p></details>
 <div id="knowledgeMount" hidden aria-label="制作方法及门店位置编辑"></div>
 <div id="editSections" class="catalog-section-tabs" aria-label="编辑内容分类"></div><div id="fieldFeedback" role="status" aria-live="polite"></div><div id="fields"></div>
-<div id="editActions"><p id="changeCount" class="small" aria-live="polite"></p><label>变更理由（至少8个字）<textarea id="reason" required minlength="8" maxlength="500" rows="2" placeholder="例如：更新门店实际使用的制作标准"></textarea></label><button id="submitEdit" disabled>检查并提交资料审核</button></div>
+<div id="editActions"><p id="changeCount" class="small" aria-live="polite"></p><details id="reasonPanel"><summary>修改说明（提交时记录）</summary><label>变更理由（至少8个字）<textarea id="reason" required minlength="8" maxlength="500" rows="2" placeholder="例如：更新门店实际使用的制作标准"></textarea></label></details><p id="submissionHint" class="small">资料审核通过并正式发布后，员工端才会更新。</p><button id="submitEdit" disabled>检查并提交资料审核</button></div>
 <dialog id="editReview" aria-labelledby="editReviewTitle"><h2 id="editReviewTitle">确认本次修改</h2><p>提交待审核资料，不会立即改变在售商品。</p><div id="editReviewChanges"></div><div class="catalog-dialog-actions"><button type="button" id="editReviewBack" class="secondary">继续编辑</button><button type="button" id="editReviewConfirm">确认提交</button></div></dialog>
 </form></div>
 </section>

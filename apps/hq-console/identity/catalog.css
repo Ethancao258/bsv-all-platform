@@ -94,3 +94,33 @@
 
 /* Keep unauthorized or unresolved pages out of the editing workflow. */
 .catalog-main.catalog-access-pending .catalog-nav,.catalog-main.catalog-access-pending .catalog-pane,.catalog-main.catalog-access-pending>details.panel{display:none!important}.catalog-main .catalog-role{border:1px solid #c8bba5;border-left:5px solid #9a6f3b;border-radius:9px;background:#fffdf9;padding:13px 16px;margin:12px 0}.catalog-main.catalog-access-ready .catalog-role{border-left-color:#245746;background:#eaf3ed}.catalog-main #catalogRoleTitle{font-size:1.25rem}.catalog-main #catalogRoleText{margin:5px 0}.catalog-main .catalog-id-note{background:#eaf3ed;color:#245746;padding:10px 12px;border-radius:8px}.catalog-main #newBtn{min-height:48px;background:#245746;color:white}.catalog-main #newBtn:disabled{opacity:.55}.catalog-main #recordDisplay{font-family:monospace}.catalog-main #editActions{position:sticky;bottom:0;background:#fffdf9;padding-bottom:12px}
+
+/* Operator-first workspace: a library or a focused editor, never an empty split pane. */
+.catalog-main{max-width:1180px;padding:clamp(12px,2.4vw,28px)}
+.catalog-main .catalog-role{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.catalog-main .catalog-login{max-width:500px;margin:16px auto;padding:24px;background:#fffdf9;border:1px solid #d3c8b4;border-radius:14px}
+.catalog-main .catalog-login input,.catalog-main .catalog-login button{display:block;width:100%;min-height:48px;font-size:16px}
+.catalog-main #catalogLoginMessage{color:#a32424;overflow-wrap:anywhere}
+.catalog-main .catalog-library-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.catalog-main .catalog-library-heading h2,.catalog-main .catalog-library-heading p{margin:4px 0}
+.catalog-main .catalog-categories{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.catalog-main .catalog-category{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;padding:13px;border-radius:10px;border:1px solid #d5c9b6;background:#fffdf9;color:#342c25;min-height:74px;margin:0;white-space:normal}
+.catalog-main .catalog-category span{font-size:.85rem;font-weight:400;color:#6a655c}
+.catalog-main .catalog-category[aria-pressed=true]{background:#eaf3ed;border:2px solid #245746;color:#245746}
+.catalog-main .catalog-search-bar{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.catalog-main .catalog-domain-advanced{flex:0 1 180px}
+.catalog-main .catalog-work{display:block;margin-top:12px}
+.catalog-main .catalog-work:not(.is-editing) #edit{display:none}
+.catalog-main .catalog-work.is-editing .catalog-list,.catalog-main #productToolbar.mobile-hide{display:none}
+.catalog-main #records{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:none;overflow:visible}
+.catalog-main .catalog-record{margin:0;padding:14px;border-radius:9px;min-height:64px;background:#fffdf9}
+.catalog-main #edit{max-width:900px;margin:auto;border:0;padding:4px 0 12px}
+.catalog-main .catalog-edit-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#686055}
+.catalog-main .catalog-section-tabs{position:sticky;top:0;z-index:2;background:#fffdf9;padding:8px 0}
+.catalog-main #editActions{position:static;background:transparent}
+.catalog-main #reasonPanel{margin-bottom:12px}
+.catalog-main .catalog-field-group label{font-weight:600}
+.catalog-main .catalog-field-group input,.catalog-main .catalog-field-group textarea{font-weight:400;background:#fffdf9}
+.catalog-main .catalog-field-group textarea{min-height:150px}
+.catalog-main .catalog-meta{font-size:.9rem;color:#675e53}
+@media(max-width:760px){.catalog-main .catalog-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.catalog-main #records{grid-template-columns:1fr;max-height:none}.catalog-main .catalog-library-heading{align-items:start}.catalog-main .catalog-domain-advanced{flex-basis:100%}.catalog-main .catalog-login{padding:16px}.catalog-main .catalog-section-tabs{position:static}.catalog-main .catalog-search-bar .catalog-grow{flex:1 1 160px}}
