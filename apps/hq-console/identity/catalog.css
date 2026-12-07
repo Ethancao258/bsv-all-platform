@@ -151,3 +151,19 @@
 .catalog-main .catalog-field-group label{margin-bottom:16px}
 .catalog-main #fields input,.catalog-main #fields textarea{scroll-margin-block:100px}
 @media(max-width:480px){.catalog-main .catalog-field-hint{font-size:14px}.catalog-main .catalog-record{padding:12px}.catalog-main #editSections{display:flex;flex-wrap:wrap;gap:8px}}
+
+.upm-guide,.upm-preview{border:1px solid #ddd6ca;border-radius:10px;padding:16px;margin:12px 0;background:#faf8f3}.upm-guide h3,.upm-preview h3{margin:0 0 8px;font-size:18px}.upm-preview #upmPreviewResult:not(:empty){background:#fff;border:1px solid #ddd6ca;border-radius:8px;padding:14px;margin-top:12px;overflow-wrap:anywhere}.upm-preview #upmPreviewResult p{white-space:pre-wrap}.upm-guide[hidden],.upm-preview[hidden]{display:none!important}@media(max-width:480px){.upm-guide,.upm-preview{padding:12px}.upm-preview button{width:100%}}
+
+/* Primary instruction + secondary context, visible without hover or tooltip. */
+.catalog-main .operator-guide,.catalog-main .upm-guide{padding:12px 14px;border:1px solid #c8bba5;border-radius:8px;margin:10px 0;background:#fffdf9;overflow-wrap:anywhere}
+.catalog-main .operator-guide strong,.catalog-main .upm-guide h3{display:block;font-size:17px;line-height:1.4;margin:0 0 5px}
+.catalog-main .operator-guide small,.catalog-main .catalog-field-hint,.km-dialog .km-field-hint,.catalog-main .km-field-hint{display:block;font-size:14px;line-height:1.55;color:#594f43;font-weight:400;margin:4px 0 7px;white-space:normal;overflow-wrap:anywhere}
+.catalog-main .catalog-field-group label,.catalog-main .km-panel label,.km-dialog label{font-weight:600;font-size:16px}
+.catalog-main .km-panel input:not([type=checkbox]),.catalog-main .km-panel textarea,.catalog-main .km-panel select,.km-dialog input,.km-dialog textarea{display:block;width:100%;min-width:0;box-sizing:border-box;font-size:16px;min-height:44px}
+.catalog-main .km-panel input[type=checkbox]{width:24px;min-height:24px;vertical-align:middle;margin:10px 8px 10px 0}
+.catalog-main .km-panel label:has(input[type=checkbox]){min-height:44px;display:flex;align-items:center;gap:8px}
+.catalog-main .km-guide{margin:8px 0 14px;padding:10px 12px;border:1px solid #c8bba5;border-radius:8px;background:#fffdf9}
+.catalog-main .km-guide strong{display:block;font-size:17px}
+.catalog-main .km-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.catalog-main .km-item>strong{grid-column:1/-1}.catalog-main .km-item>button{grid-column:1/-1;justify-self:start}
+
+.catalog-main .catalog-nav button{padding:10px 8px;min-height:64px;text-align:left;white-space:normal}.catalog-main .catalog-nav strong,.catalog-main .catalog-nav small{display:block;line-height:1.45}.catalog-main .catalog-nav small{font-size:13px;font-weight:400;margin-top:3px;color:inherit;opacity:.94}.catalog-main .catalog-category .category-help{font-size:13px;color:inherit;line-height:1.5}.catalog-main .km-notice strong{display:block;margin:2px 0 5px;font-size:16px}

@@ -14,7 +14,7 @@ def test_catalog_operator_workflow(width):
     sale_available=False
     lost_first=True
     authorized=False
-    product={"id":"C000001","name":"测试成品","fields":{"商品名称":"测试成品","英文名称":"Fixture","配方文字":"原标准","标注售价":"100"}}
+    product={"id":"C000001","name":"测试成品","fields":{"商品名称":"测试成品","英文名称":"Fixture","配方文字":"原标准","产品故事":"原故事","标注售价":"100"}}
     store={"id":"T000001","name":"测试店","fields":{"门店ID":"BSVT"}}
     quote={"id":"Q000001","name":"测试报价","fields":{"报价名称":"测试报价","门店ID":"BSVS","商品ID":"C000001","核准售价":"100","币种":"CNY"}}
     def route(req):
@@ -45,9 +45,13 @@ def test_catalog_operator_workflow(width):
             domain=parse_qs(url.query).get("domain",["C"])[0]
             items={"C":[product],"T":[store],"Q":[quote]}.get(domain,[])
             return respond({"active_sha256":SHA,"items":items,"total":len(items),"editable_fields":list(items[0]["fields"]) if items and domain!="T" else []})
+        if path.endswith("/menu-copy-preview"):
+            payload=req.request.post_data_json
+            assert authorized and payload=={"record_id":"C000001","baseline_sha256":SHA,"fields":{"产品故事":"新顾客文案"}}
+            return respond({"status":"PREVIEW_ONLY","item":{"product_id":"C000001","name":"测试成品","story":"新顾客文案"}})
         if path.endswith("/sales"):
             if not sale_available:return respond({"detail":{"message":"测试销售错误"}},503)
-            return respond({"raw_sha256":SHA,"sale_release_id":"fixture","pending_release_id":None,"items":[{"id":"C000001","name":"测试成品","price_cents":10000,"listed":False,"changed":False}]})
+            return respond({"raw_sha256":SHA,"sale_release_id":"fixture","pending_release_id":None,"items":[{"id":"C000001","name":"测试成品","price_cents":10000,"listed":True,"changed":True,"approved_name":"原核准名称","approved_price_cents":8800}]})
         if path.endswith("/drafts"):
             if req.request.method=="POST":
                 payload=req.request.post_data_json
@@ -86,7 +90,28 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#saleState")).to_contain_text("测试销售错误")
         page.locator("#records button").click()
         expect(page.locator("#editTitle")).to_have_text("测试成品")
-        page.get_by_role("button",name="制作标准",exact=True).click()
+        expect(page.locator("#editorHelp strong")).to_have_text("选择需要修改的分类")
+        expect(page.locator("#editorHelp small")).to_be_visible()
+        page.get_by_role("button",name="顾客菜单资料",exact=True).click()
+        expect(page.locator("#upmGroupTitle")).to_have_text("修改顾客能看到的介绍")
+        expect(page.locator("#hint-产品故事")).to_be_visible()
+        expect(page.locator('[data-field="产品故事"]')).to_have_attribute("aria-describedby","hint-产品故事")
+        page.locator('[data-field="产品故事"]').fill("新顾客文案")
+        expect(page.get_by_role("button",name="顾客菜单资料",exact=True)).to_have_text("顾客菜单资料 · 1项")
+        page.locator("#upmPreviewButton").click()
+        expect(page.locator("#upmPreviewResult")).to_contain_text("新顾客文案")
+        assert not submitted
+        page.get_by_role("button",name="员工制作资料",exact=True).click()
+        page.locator('[data-field="配方文字"]').fill("测试混合修改")
+        page.locator("#submitEdit").click()
+        expect(page.locator("#fieldFeedback")).to_contain_text("请先分开提交")
+        expect(page.locator("#fieldFeedback")).to_contain_text("产品故事")
+        expect(page.locator("#fieldFeedback")).to_contain_text("配方文字")
+        expect(page.get_by_role("button",name="员工制作资料",exact=True)).to_have_text("员工制作资料 · 1项")
+        assert not submitted
+        page.get_by_role("button",name="顾客菜单资料",exact=True).click()
+        page.locator('[data-field="产品故事"]').fill("原故事")
+        page.get_by_role("button",name="员工制作资料",exact=True).click()
         page.locator('[data-field="配方文字"]').fill("")
         page.locator("#reasonPanel").evaluate("(el)=>el.open=true")
         page.locator("#reason").fill("本次测试修改制作标准")
@@ -111,7 +136,7 @@ def test_catalog_operator_workflow(width):
         page.get_by_role("button",name="销售与供应",exact=True).click()
         ref=page.locator(".catalog-ref").filter(has=page.locator('select option[value="T"]'))
         ref.get_by_role("button",name="查找").click()
-        ref.get_by_role("button",name="测试店 · BSVT").click()
+        ref.get_by_role("button",name="测试店",exact=True).click()
         expect(page.locator('[data-field="门店ID"]')).to_have_value("BSVT")
         page.locator("#reasonPanel").evaluate("(el)=>el.open=true")
         page.locator("#reason").fill("本次测试调整门店报价")
@@ -123,8 +148,10 @@ def test_catalog_operator_workflow(width):
         page.get_by_role("button",name="上下架",exact=True).click()
         page.locator("#saleRefresh").click()
         expect(page.locator("#saleRows")).to_contain_text("测试成品")
-        page.locator("#saleRows").get_by_role("button",name="上架",exact=True).click()
-        expect(page.locator("#saleSelection")).to_contain_text("上架 · 测试成品")
+        expect(page.locator("#saleRows")).to_contain_text("原核准名称")
+        expect(page.locator("#saleRows")).to_contain_text("¥88.00")
+        page.locator("#saleRows").get_by_role("button",name="重新核准",exact=True).click()
+        expect(page.locator("#saleSelection")).to_contain_text("重新核准 · 测试成品")
         page.locator("#saleReason").fill("本次测试申请商品上架")
         page.locator("#saleSubmit").click()
         expect(page.locator("#notice")).to_contain_text("test-draft-3")

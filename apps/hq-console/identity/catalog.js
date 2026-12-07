@@ -9,12 +9,13 @@ let pending=null,reviewPayload=null,activeGroup="";
 const requiredNames={C:"商品名称",K:"套餐名称",P:"半成品名称",M:"物料名称",R:"记录名称",Q:"报价名称"};
 const requiredExtra={R:["出品关联ID","投入物料ID","投料数量","投料单位"],Q:["商品ID","门店ID","核准售价","币种"]};
 const hints={"商品名称":"填写员工日常查找时使用的中文名称。","套餐名称":"填写容易辨认的套餐名称。","半成品名称":"填写标签上的预调或半成品名称。","物料名称":"填写采购或库房可识别的物料名称。","英文名称":"如有正式英文名请填写；不确定时不要猜测。","配方文字":"逐行写明实际原料、用量及单位，例如：某原料 30 ml。示例不是营业配方。","完整制作步骤":"按实际操作顺序分行填写；包含杯具、加冰、制作、装饰及出品检查。","标注售价":"人民币金额，例如 98.50。保存资料不会自动改变门店在售价格。","核准售价":"只填写已经明确核准的人民币金额。","出品关联ID":"搜索并选择这条配方用于制作的成品或半成品。","投入物料ID":"搜索并选择已有物料，不需要填写编号。","商品ID":"通过名称查找要设置报价的商品。","门店ID":"选择实际适用门店。","投料数量":"填写实际数量，单位在下一项选择或填写。","投料单位":"填写与实际配方相符的计量单位，例如 ml、g、个。","过敏原":"填写已核实的过敏原信息；不确定时不要写无。","保质期":"依据实际核验的保存期限填写，不要估计。","储存条件":"填写实际存放条件，例如冷藏要求；以公司确认标准为准。"};
-function fieldHint(k){return hints[k]||(/图片|链接/.test(k)?"填写已核实的资料地址；不清楚可暂不填写。":/说明|注意/.test(k)?"填写实际情况与需要提醒同事的事项。":"按实际业务资料填写；不确定的非必填项可暂留空。");}
+const specificHints={"产品故事":"写给客人看的介绍；不要包含内部配方、成本或员工操作。","风味描述":"用客人熟悉的味道说明，例如清爽、酸甜、果香。","展示风味说明":"酒单优先显示这项风味；已有此项时修改普通风味可能不改变酒单。","风味标签":"填写真实主要风味，不写未经确认的宣传承诺。","完整商品文案":"只改商品简介；原套餐内容、可选项及购买须知保持不变。","套餐包含内容":"实际交付给顾客的内容；修改需单独销售核准，参考资料不等于已上架。","成品图文件名":"当前只核对原图关联；未接通正式图片发布前不允许手填替换。","制作时长（秒）":"填写核对过的实际时长，单位秒；例如30，不填写单位文字。","酒精属性":"按实际产品确认含酒精或无酒精，不确定不要修改。","销售系列":"影响产品所属系列；在售商品需重新核准才能同步销售端。"};
+function fieldHint(k){return specificHints[k]||hints[k]||(/图片|链接/.test(k)?"填写已核实的资料标识；不清楚可暂不填写。":/说明|注意/.test(k)?"填写实际情况与需要提醒同事的事项。":"按实际业务资料填写；不确定的非必填项可暂留空。");}
 class CatalogError extends Error{constructor(message,status=0,code="",unknown=false){super(message);this.status=status;this.code=code;this.unknown=unknown;}}
 function fieldName(k){return ({出品关联ID:"关联出品",投入物料ID:"投入物料",商品ID:"关联商品",门店ID:"适用门店"})[k]||k;}
-function showGroup(title){activeGroup=title;for(const x of $("fields").querySelectorAll(".catalog-field-group"))x.hidden=x.dataset.group!==title;for(const b of $("editSections").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.group===title));}
+function showGroup(title){activeGroup=title;for(const x of $("fields").querySelectorAll(".catalog-field-group"))x.hidden=x.dataset.group!==title;for(const b of $("editSections").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.group===title));updateUpmGuide();}
 function fieldIssue(input,message){if(input.id==="reason")$("reasonPanel").open=true;const group=input.closest(".catalog-field-group");if(group)showGroup(group.dataset.group);input.setAttribute("aria-invalid","true");const desc=(input.getAttribute("aria-describedby")||"").split(" ").filter(x=>x&&x!=="fieldFeedback");input.setAttribute("aria-describedby",[...desc,"fieldFeedback"].join(" "));$("fieldFeedback").textContent=message;input.focus();input.scrollIntoView({block:"nearest"});say(message,true);}
-function updateCount(){const n=[...$("fields").querySelectorAll("[data-field]")].filter(x=>x.value!==x.dataset.original).length;$("changeCount").textContent=n?"已修改 "+n+" 项 · 提交前可检查修改清单":"尚未修改资料";}
+function updateCount(){const changed=[...$("fields").querySelectorAll("[data-field]")].filter(x=>x.value!==x.dataset.original);const n=changed.length;$("changeCount").textContent=n?"已修改 "+n+" 项 · 带数字的分区含未提交修改":"尚未修改资料";for(const b of $("editSections").querySelectorAll("button")){const count=changed.filter(x=>x.closest(".catalog-field-group")?.dataset.group===b.dataset.group).length;b.textContent=b.dataset.group+(count?" · "+count+"项":"");b.setAttribute("aria-label",b.dataset.group);b.setAttribute("aria-description",count?"有"+count+"项未提交修改":"没有未提交修改");}}
 function setEditing(value){const work=document.querySelector(".catalog-work");work.classList.toggle("is-editing",value);work.classList.remove("is-expanded");$("backList").hidden=!value;$("expandEdit").hidden=true;$("productToolbar").classList.toggle("mobile-hide",value);if(value){$("editTitle").focus({preventScroll:true});$("edit").scrollIntoView({block:"start"});}}
 function showRecovery(title,copy,actions=[]){$("recovery").hidden=false;$("recoveryTitle").textContent=title;$("recoveryText").textContent=copy;$("recoveryActions").replaceChildren();for(const [label,fn] of actions){const b=el("button",label);b.type="button";b.className="secondary";b.onclick=run(fn);$("recoveryActions").append(b);}$("recoveryTitle").focus({preventScroll:true});$("recovery").scrollIntoView({block:"nearest"});}
 let recoveredRequest=null;
@@ -81,7 +82,9 @@ function showPane(name){
 for(const b of paneButtons)b.addEventListener("click",()=>{if(!b.hidden){showPane(b.dataset.catalogView);if(b.dataset.catalogView==="approvals"&&(caps.draft||caps.review))run(drafts)();}});
 const tokens=id=>$(id).value.trim().split(/[\s,，、]+/).filter(Boolean);
 let defaultReason="";
-const hasUnsaved=()=>[...$("fields").querySelectorAll("[data-field]")].some(x=>x.value!==x.dataset.original)||$("reason").value!==defaultReason||Boolean(window.BSVKnowledgeManager?.hasUnsaved());
+const rawUnsaved=()=>[...$("fields").querySelectorAll("[data-field]")].some(x=>x.value!==x.dataset.original)||$("reason").value!==defaultReason;
+const hasUnsaved=()=>rawUnsaved()||Boolean(window.BSVKnowledgeManager?.hasUnsaved());
+window.BSVCatalogCanOpenKnowledge=()=>!(rawUnsaved()||pending||recoveredRequest);
 function allowDiscard(){if(window.BSVKnowledgeManager?.hasPending()){say("请先在制作知识区域核对上一笔提交。",true);return false;}if(pending){errorRecovery(new CatalogError("先核对提交。",0,"PENDING_RECEIPT",true));return false;}return !hasUnsaved()||confirm("当前编辑尚未提交，是否放弃？");}
 function hasUnsavedSale(){return Boolean(tokens("saleList").length||tokens("saleUnlist").length||$("saleReason").value.trim());}
 function clearEditor(){selected=null;defaultReason="";$("reason").value="";$("kind").value="edit";activeGroup="";$("reasonPanel").open=false;renderEdit();setEditing(false);}
@@ -153,7 +156,7 @@ function syncCategory(){for(const btn of $("categoryTiles").children)btn.setAttr
 const kindLabels={edit:"修改资料",create:"新增资料",excel:"Excel批量修改",retire:"退役申请",rollback:"版本恢复",sale:"商品上下架"};
 const csrf=()=>decodeURIComponent((document.cookie.split("; ").find(x=>x.startsWith("bsv_csrf="))||"").split("=").slice(1).join("="));
 function say(s,error=false){$("notice").textContent=s;$("notice").className=error?"error":"";}
-function el(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;}
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 async function call(path,method="GET",body=null,raw=false){
  const headers={Accept:"application/json"};
  if(method!=="GET"){headers["X-CSRF-Token"]=csrf();headers["Content-Type"]=raw?"application/octet-stream":"application/json";}
@@ -193,14 +196,40 @@ async function records(){
  clearEditor();
 }
 function selectRow(row){if(!allowDiscard())return;selected=row;$("kind").value="edit";defaultReason=("日常维护："+row.name+"商品资料").slice(0,500);$("reason").value=defaultReason;$("reasonPanel").open=false;renderEdit();for(const b of $("records").querySelectorAll("[data-record]"))b.setAttribute("aria-pressed",String(b.dataset.record===row.id));setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});}
+const publicCopyFields=new Set(["产品故事","风味描述","展示风味说明","风味标签","完整商品文案","对客风味文案"]);
 const groups=[
- ["基本信息",/名称|L[1-4]|系列|属性|风味|故事|过敏原|文案/],
- ["制作标准",/配方|制作|操作|工序|杯具|投料|投入物料|出品关联|份量|规格/],
+ ["公共信息",/名称|L[1-4]|系列|属性|过敏原|成品图文件名/],
+ ["员工制作资料",/配方|制作|操作|工序|杯具|投料|投入物料|出品关联|份量|规格/],
+ ["顾客菜单资料",/风味|故事|文案/],
  ["套餐组成",/套餐包含/],
  ["销售与供应",/售价|原价|币种|渠道|计价|生效|失效|扣减|包装|保质期|储存|运输|门店ID|商品ID/],
- ["图片及其他资料",/.*/]
+ ["其他资料",/.*/]
 ];
 function groupFor(k){return groups.find(([_,pattern])=>pattern.test(k))[0];}
+function updateUpmGuide(){
+ const domain=$("domain").value,selectedGroup=activeGroup;
+ $("upmGuide").hidden=!selected||!["C","K","P"].includes(domain);
+ $("upmGroupTitle").textContent=({"公共信息":"修改商品的基本信息","员工制作资料":"调整同事实际制作方法","顾客菜单资料":"修改顾客能看到的介绍","套餐组成":"核对套餐实际包含什么","销售与供应":"核对价格、销售与供货资料","其他资料":"维护其他登记资料"})[selectedGroup]||"选择你要修改的内容";
+ $("upmGroupHelp").textContent=selectedGroup==="顾客菜单资料"?"只写顾客能看到的介绍与实际风味，不要填写用量、采购成本或内部操作。请单独提交文案；套餐仅可改简介，套餐内容、可选项及购买须知请保留原文。资料审核后，还需独立菜单发布。":selectedGroup==="员工制作资料"?"此处是原商品资料字段。正式结构化制作标准和预调替代做法请使用下方制作维护入口；不要在两处重复录入。":selectedGroup==="公共信息"?"名称、分类和成品图片标识关联同一个产品。修改可能影响多个业务端；图片上传暂未开放。":"当前分区沿用原有业务权限及审核流程。";
+ $("upmPreview").hidden=!selected||$("kind").value!=="edit"||!["C","K"].includes(domain)||selectedGroup!=="顾客菜单资料";
+}
+let upmPreviewSeq=0;
+async function previewMenuCopy(){
+ if(!selected||!["C","K"].includes($("domain").value))return;
+ const id=selected.id,source=active,seq=++upmPreviewSeq,fields={};
+ for(const x of $("fields").querySelectorAll("[data-field]"))if(publicCopyFields.has(x.dataset.field)&&x.value!==x.dataset.original){if(!x.value.trim()){fieldIssue(x,"暂不能清空现有文案，请填写新内容。");return;}fields[x.dataset.field]=x.value;}
+ const node=$("upmPreviewResult");node.replaceChildren(el("p","正在按真实菜单投影规则预览…"));
+ try{
+  const d=await call("/menu-copy-preview","POST",{record_id:id,baseline_sha256:source,fields});
+  if(seq!==upmPreviewSeq||selected?.id!==id||active!==source)return;
+  const item=d.item;node.replaceChildren(el("p","预览 · 尚未发布","small"),el("h3",item.name));
+  if(item.name_en)node.append(el("p",item.name_en,"small"));
+  if(id.startsWith("K"))node.append(el("p","套餐本阶段仅预览可公开简介；实际包含内容及购买须知保持现有核准版本。","small"));
+  for(const [key,label] of [["flavor","风味"],["public_flavor","对客风味"],["story","产品故事"],["description","套餐简介"]])if(item[key])node.append(el("strong",label),el("p",item[key]));
+  node.append(el("p","不改变现有菜单的价格、在售状态及套餐实际包含内容。实际菜单展示以正式发布回执为准。","small"));
+ }catch(e){if(seq===upmPreviewSeq&&selected?.id===id)node.replaceChildren(el("p",detailError(e), "small"));}
+}
+$("upmPreviewButton").onclick=run(previewMenuCopy);
 function referenceDomains(domain,k){if(k==="出品关联ID"&&domain==="R")return ["C","P"];if(k==="投入物料ID"&&domain==="R")return ["M"];if(k==="商品ID"&&domain==="Q")return ["C","K","M"];if(k==="门店ID"&&domain==="Q")return ["T"];return null;}
 function makeReference(label,input,domains){
  const box=el("div");box.className="catalog-ref";input.readOnly=true;input.setAttribute("aria-label","当前关联编号");
@@ -222,7 +251,7 @@ function renderEdit(){
  $("editorMode").textContent=kind==="create"?"新增资料 · 未生效":kind==="retire"?"停用申请 · 保留历史":"编辑现有资料";
  $("retireAction").hidden=kind!=="edit"||!selected||!caps.draft||readOnly;
  $("editTitle").textContent=kind==="create"?"新增 "+labels[domain]:selected?.name||"选择资料";
- $("fields").replaceChildren();$("editSections").replaceChildren();$("fieldFeedback").textContent="";
+ $("fields").replaceChildren();$("editSections").replaceChildren();$("fieldFeedback").textContent="";upmPreviewSeq++;$("upmPreviewResult").replaceChildren();$("upmGuide").hidden=true;$("upmPreview").hidden=true;
  const editable=Boolean(active&&caps.draft&&allowedFields.length&&!readOnly);
  $("createAvailability").textContent=!editable?"当前类别未开放编辑或缺少相应权限。":!entryReadiness.id_ready?"系统编号未就绪，暂不能新增。无需手填编号。":"新增由系统分配永久编号，资料审核并发布后才生效。";
  $("editStatus").textContent=kind==="retire"?"退役只登记申请，不直接删除历史记录或自动下架。":editable?"修改字段后提交审核；资料和销售状态独立。":"当前仅可查看已授权资料。";
@@ -233,15 +262,15 @@ function renderEdit(){
   const sections=new Map();
   for(const [k,v] of entries){if(forbidden.has(k)&&!allowedFields.includes(k)&&domain!=="T")continue;const title=groupFor(k);if(!sections.has(title)){const fieldset=el("fieldset");fieldset.className="catalog-field-group";fieldset.dataset.group=title;fieldset.append(el("legend",title));sections.set(title,fieldset);}
    const section=sections.get(title),label=el("label",fieldName(k));
-   if(!editable||!allowedFields.includes(k)){const value=el("p",String(v??"未填写"));value.className="catalog-read-value";section.append(el("strong",k),value);continue;}
-   const long=/配方|步骤|文案|故事|说明|内容|条件/.test(k),input=el(long?"textarea":"input");if(long)input.rows=4;else input.type="text";input.maxLength=4000;input.dataset.field=k;input.value=v??"";input.dataset.original=input.value;input.id="field-"+k;label.htmlFor=input.id;const required=kind==="create"&&[requiredNames[domain],...(requiredExtra[domain]||[])].includes(k);if(required){label.append(el("span"," 必填","catalog-required"));input.setAttribute("aria-required","true");}const hint=el("small",fieldHint(k));hint.className="catalog-field-hint";hint.id="hint-"+k;label.append(hint);input.setAttribute("aria-describedby",hint.id);if(/售价|投料数量/.test(k))input.inputMode="decimal";
+   if(!editable||!allowedFields.includes(k)||k==="成品图文件名"){const value=el("p",String(v??"未填写"));value.className="catalog-read-value";section.append(el("strong",k),value,el("small",k==="成品图文件名"?specificHints[k]:"当前为只读资料，无需填写。","catalog-field-hint"));continue;}
+   const long=/配方|步骤|文案|故事|说明|内容|条件/.test(k),input=el(long?"textarea":"input");if(long)input.rows=4;else input.type="text";input.maxLength=4000;input.dataset.field=k;input.value=v??"";input.dataset.original=input.value;input.id="field-"+k;label.htmlFor=input.id;const required=kind==="create"&&[requiredNames[domain],...(requiredExtra[domain]||[])].includes(k);if(required){label.append(el("span"," 必填","catalog-required"));input.setAttribute("aria-required","true");}const hint=el("small",fieldHint(k));hint.className="catalog-field-hint";hint.id="hint-"+k;label.append(hint);input.setAttribute("aria-label",fieldName(k));input.setAttribute("aria-describedby",hint.id);if(/售价|投料数量/.test(k))input.inputMode="decimal";
    const domains=referenceDomains(domain,k);if(domains)section.append(makeReference(label,input,domains));else{label.append(input);section.append(label);}
   }
   for(const [title] of groups)if(sections.has(title)){const b=el("button",title);b.type="button";b.dataset.group=title;b.className="secondary";b.onclick=()=>showGroup(title);$("editSections").append(b);$("fields").append(sections.get(title));}
   if(sections.size)showGroup(sections.has(activeGroup)?activeGroup:sections.keys().next().value);
  }
  updateCount();
- $("submitEdit").disabled=!editable||(!selected&&kind!=="create");$("newBtn").disabled=!editable||!entryReadiness.id_ready;
+ $("submitEdit").disabled=!editable||(!selected&&kind!=="create");$("newBtn").disabled=!editable||!entryReadiness.id_ready;updateUpmGuide();
  document.dispatchEvent(new CustomEvent("bsv:catalog-selection",{detail:{productId:kind==="edit"&&selected&&["C","P","K"].includes(domain)?selected.id:null,name:selected?.name||""}}));
 }
 async function draft(){
@@ -250,8 +279,11 @@ async function draft(){
  const inputs=[...$("fields").querySelectorAll("[data-field]")],get=k=>inputs.find(x=>x.dataset.field===k);
  if(kind==="create")for(const k of [requiredNames[domain],...(requiredExtra[domain]||[])]){const x=get(k);if(!x)throw Error("当前模板未开放必填项："+fieldName(k));if(!x.value.trim()){fieldIssue(x,"请先填写或选择"+fieldName(k)+"。");return;}}
  for(const x of inputs){const k=x.dataset.field,changed=x.value!==x.dataset.original;if(kind!=="create"&&changed&&!x.value.trim()){fieldIssue(x,"此项暂不能清空。请填新内容或恢复原值。");return;}
- if(x.value.trim()&&(kind==="create"||changed)){if(/^(标注售价|核准售价)$/.test(k)&&(!/^\d+(\.\d{1,2})?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零、最多两位小数的人民币金额，例如 98.50。");return;}if(k==="投料数量"&&(!/^\d+(\.\d+)?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零的实际用量，例如 30。");return;}fields[k]=x.value;}}
+ if(x.value.trim()&&(kind==="create"||changed)){if(/^(标注售价|核准售价)$/.test(k)&&(!/^\d+(\.\d{1,2})?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零、最多两位小数的人民币金额，例如 98.50。");return;}if(k==="投料数量"&&(!/^\d+(\.\d+)?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零的实际用量，例如 30。");return;}if(k==="制作时长（秒）"&&(!/^\d+$/.test(x.value.trim())||!Number.isSafeInteger(Number(x.value)))){fieldIssue(x,"请输入非负整数秒，例如 30。");return;}fields[k]=x.value;}}
  if(kind==="edit"&&!Object.keys(fields).length){$("fieldFeedback").textContent="尚未修改，请先调整需要变更的内容。";return;}
+ if(kind==="edit"&&["C","K"].includes(domain)&&Object.keys(fields).some(k=>publicCopyFields.has(k))&&Object.keys(fields).some(k=>!publicCopyFields.has(k))){
+  const copyKeys=Object.keys(fields).filter(k=>publicCopyFields.has(k));const otherKeys=Object.keys(fields).filter(k=>!publicCopyFields.has(k));$("fieldFeedback").textContent="请先分开提交。对客文案："+copyKeys.map(fieldName).join("、")+"；其他资料："+otherKeys.map(fieldName).join("、")+"。输入仍保留；点击带数字的分区检查，恢复暂不提交的字段。";return;
+ }
  if(Object.keys(fields).length>30){$("fieldFeedback").textContent="本次超过30项，请分成两次提交。";return;}
  const reason=$("reason");if(reason.value.trim().length<8){fieldIssue(reason,"请说明修改原因，至少8个字。");return;}
  reviewPayload={kind,baseline_sha256:active,domain,record_id:kind==="create"?"":selected?.id||"",fields,reason:reason.value};
@@ -262,7 +294,7 @@ async function draft(){
 $("editReviewBack").onclick=()=>{$("editReview").close();reviewPayload=null;};
 $("editReviewConfirm").onclick=run(async()=>{if(!reviewPayload||pending)return;const payload=reviewPayload;reviewPayload=null;$("editReview").close();await submitOnce(payload);});
 $("editReview").addEventListener("cancel",()=>{reviewPayload=null;});
-$("fields").addEventListener("input",e=>{if(e.target.matches("[data-field]")){e.target.removeAttribute("aria-invalid");$("fieldFeedback").textContent="";updateCount();}});
+$("fields").addEventListener("input",e=>{if(e.target.matches("[data-field]")){e.target.removeAttribute("aria-invalid");$("fieldFeedback").textContent="";upmPreviewSeq++;$("upmPreviewResult").replaceChildren();updateCount();}});
 $("backList").onclick=()=>{if(allowDiscard()){clearEditor();$("search").focus();}};
 $("expandEdit").onclick=()=>{const open=document.querySelector(".catalog-work").classList.toggle("is-expanded");$("expandEdit").textContent=open?"恢复双栏":"扩大编辑区域";};
 async function preview(){
@@ -306,6 +338,12 @@ function renderDrafts(){
  for(const x of filtered){const box=el("div");box.className="catalog-entry";const subject=x.kind==="sale"?Object.keys(x.fields||{}).length+" 款商品":x.fields?.["商品名称"]||x.fields?.["套餐名称"]||x.fields?.["半成品名称"]||kindLabels[x.kind]||"资料变更";
  box.append(el("strong",subject+" · "+(statusLabels[x.status]||x.status)),el("p",x.reason));
  const action=approvalAction(x);if(action)box.append(el("p","下一步："+action,"small"));
+ const copyOnly=x.kind==="edit"&&["C","K"].includes(x.domain)&&Object.keys(x.fields||{}).length>0&&Object.keys(x.fields||{}).every(k=>publicCopyFields.has(k));
+ if(copyOnly)box.append(el("p",x.status==="RAW_REVISION_ACTIVE"?"中央资料已生效；本记录不证明顾客酒单已更新，请核对独立菜单发布回执及实际酒单。":"本次为顾客文案变更；资料审核与顾客菜单发布是两个独立步骤。","small"));
+ if(x.kind==="edit"&&x.domain==="C"&&x.status==="RAW_REVISION_ACTIVE"&&Object.keys(x.fields||{}).some(k=>["商品名称","英文名称","标注售价","销售系列","L1","L2","L3","L4","酒精属性"].includes(k))){
+  box.append(el("p","中央共享资料已更新。若原商品在售，请刷新后在上下架页面核对差异，使用重新核准流程同步销售端；未获批准不自动发布。","small"));
+  if(caps.sale&&caps.draft){const b=el("button","查看销售复核");b.type="button";b.className="secondary";b.onclick=run(async()=>{if(pending||hasUnsaved()||hasUnsavedSale()){say("先完成或取消其他未提交操作，再刷新销售版本。",true);return;}await refresh();if(!active||!caps.sale||!caps.draft)return;showPane("sales");$("saleSearch").value=x.record_id;renderSaleRows();});box.append(b);}
+ }
  const meta=el("details");meta.append(el("summary","记录详情"),el("p","编号："+(x.record_id||x.id)),el("p","提交者："+x.created_by+" · "+x.created_at));box.append(meta);
  if(x.preview?.changes?.cell_review){const detail=el("details");detail.append(el("summary","查看完整逐格差异"));renderCellReview(detail,x.preview.changes.cell_review);box.append(detail);}
  if(x.fields)for(const [k,v] of Object.entries(x.fields)){const fact=x.sale_facts?.[k];box.append(el("p",fact?k+" · "+fact.name+" · "+(fact.price_cents===null?"无有效价格":"¥"+(fact.price_cents/100).toFixed(2))+" · "+(v==="LIST"?"上架":"下架"):k+"："+v));}
@@ -331,7 +369,7 @@ $("submitExcel").onclick=run(async()=>{if(!excel)throw Error("请先预览。");
 $("loadDrafts").onclick=run(drafts);$("loadVersions").onclick=run(async()=>{const d=await call("/versions");$("versions").replaceChildren();for(const x of d.items){const b=el("button",x.sha256+" · "+x.imported_at);b.type="button";b.className="catalog-record secondary";b.disabled=x.sha256===active;b.onclick=()=>{$("targetSha").value=x.sha256;$("rollbackReason").focus();};$("versions").append(b);}});$("rollback").onsubmit=run(async()=>{await call("/drafts","POST",{kind:"rollback",baseline_sha256:active,record_id:$("targetSha").value,reason:$("rollbackReason").value});say("恢复申请已提交；未切换活动版本。");await drafts();});
 function renderSaleSelection(){
  const out=$("saleSelection");out.replaceChildren();
- for(const [id,action] of [["saleList","上架"],["saleUnlist","下架"]])for(const key of tokens(id)){const item=saleItems.find(x=>x.id===key);const b=el("button",action+" · "+(item?.name||key)+" · 移除");b.type="button";b.className="catalog-selection secondary";b.onclick=()=>{$(id).value=tokens(id).filter(x=>x!==key).join(" ");renderSaleSelection();renderSaleRows();};out.append(b);}
+ for(const [id,action] of [["saleList","上架"],["saleUnlist","下架"]])for(const key of tokens(id)){const item=saleItems.find(x=>x.id===key);const b=el("button",(action==="上架"&&item?.listed&&item?.changed?"重新核准":action)+" · "+(item?.name||key)+" · 移除");b.type="button";b.className="catalog-selection secondary";b.onclick=()=>{$(id).value=tokens(id).filter(x=>x!==key).join(" ");renderSaleSelection();renderSaleRows();};out.append(b);}
  const count=tokens("saleList").length+tokens("saleUnlist").length;
  if(!count)out.append(el("p","请从上方商品列表选择操作。"));
  $("saleSubmit").disabled=!saleReady||!count||!active||!caps.sale||!caps.draft;
@@ -340,7 +378,8 @@ function renderSaleRows(){
  const term=$("saleSearch").value.trim().toLocaleLowerCase();const rows=$("saleRows");rows.replaceChildren();
  for(const x of saleItems.filter(x=>[x.name,x.id].some(v=>String(v||"").toLocaleLowerCase().includes(term)))){
   const line=el("div");line.className="catalog-sale-row";const info=el("div");info.append(el("strong",x.name),el("p",(x.price_cents===null?"未定价":"¥"+(x.price_cents/100).toFixed(2))+" · "+(x.changed?"原在售资料有变更":x.listed?"已上架":"未上架")));line.append(info);
-  for(const [field,label] of [["saleList","上架"],["saleUnlist","下架"]]){const b=el("button",label);b.type="button";b.className="secondary";b.disabled=!saleReady||(field==="saleList"&&x.price_cents===null);b.setAttribute("aria-pressed",String(tokens(field).includes(x.id)));b.onclick=()=>{const other=field==="saleList"?"saleUnlist":"saleList";$(other).value=tokens(other).filter(k=>k!==x.id).join(" ");$(field).value=[...new Set([...tokens(field),x.id])].join(" ");renderSaleSelection();renderSaleRows();};line.append(b);}rows.append(line);
+  if(x.listed&&x.changed){const oldPrice=Number.isInteger(x.approved_price_cents)?"¥"+(x.approved_price_cents/100).toFixed(2):"原核准价格未返回";info.append(el("p","原核准："+(x.approved_name||"原核准名称未返回")+" · "+oldPrice,"small"));info.append(el("p","需确认本次资料变更；重新核准保留在售，不自动下架。","small"));}
+  for(const [field,label] of [["saleList",x.listed?(x.changed?"重新核准":"保持在售"):"上架"],["saleUnlist","下架"]]){const b=el("button",label);b.type="button";b.className="secondary";b.disabled=!saleReady||(field==="saleList"&&x.price_cents===null);b.setAttribute("aria-pressed",String(tokens(field).includes(x.id)));b.onclick=()=>{const other=field==="saleList"?"saleUnlist":"saleList";$(other).value=tokens(other).filter(k=>k!==x.id).join(" ");$(field).value=[...new Set([...tokens(field),x.id])].join(" ");renderSaleSelection();renderSaleRows();};line.append(b);}rows.append(line);
  }
  if(!rows.children.length)rows.append(el("p","未找到匹配的商品。"));
 }
@@ -348,7 +387,8 @@ async function sales(){
  saleReady=false;renderSaleSelection();const seq=++saleSeq,source=active;$("saleState").textContent="正在核验销售状态…";
  try{const d=await call("/sales");if(seq!==saleSeq||source!==active)return;if(d.raw_sha256!==active)throw Error("商品活动版本已更新，请刷新全部数据。");
  saleItems=d.items||[];saleReady=!d.pending_release_id;
- $("saleState").textContent=(d.sale_release_id?"已有批准的销售版本":"首次销售接管尚未完成")+(d.pending_release_id?" · 正在发布，请勿重复提交":"");
+ const changed=saleItems.filter(x=>x.listed&&x.changed).length;
+ $("saleState").textContent=(d.sale_release_id?"已有批准的销售版本":"首次销售接管尚未完成")+(changed?" · "+changed+" 款在售资料已改变，需明确重新核准或下架":"")+(d.pending_release_id?" · 正在发布，请勿重复提交":"");
  renderSaleRows();renderSaleSelection();
  }catch(error){if(seq===saleSeq){saleReady=false;saleItems=[];$("saleRows").replaceChildren();$("saleState").textContent="销售状态暂不可用："+detailError(error);renderSaleSelection();}throw error;}
 }

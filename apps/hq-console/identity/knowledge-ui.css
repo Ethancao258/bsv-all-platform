@@ -23,3 +23,5 @@
 
 /* One ingredient row: name and amount first, location and notes full-width. */
 .knowledge-ingredient{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 12px}.knowledge-ingredient span{max-width:none}.knowledge-ingredient small{grid-column:1/-1;font-size:16px;line-height:1.5;color:#594f43;overflow-wrap:anywhere}
+
+.knowledge-guide{border:1px solid #c8bba5;border-radius:9px;background:#fffdf9;padding:12px;margin:8px 0}.knowledge-guide strong{display:block;font-size:19px;line-height:1.4}.knowledge-guide small,.knowledge-help{display:block;color:#594f43;font-size:14px;line-height:1.55;margin:5px 0 9px;overflow-wrap:anywhere}.knowledge-app button:focus-visible,.knowledge-app input:focus-visible,.knowledge-app select:focus-visible{outline:3px solid #806c35;outline-offset:2px}

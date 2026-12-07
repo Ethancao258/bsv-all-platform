@@ -36,7 +36,9 @@ SAFE_FIELDS = {"商品名称", "半成品名称", "物料名称", "套餐名称"
                "区域参考售价", "核心参考售价", "规格量", "规格单位", "售卖扣减量",
                "英文名称", "产品故事", "风味描述", "过敏原", "酒精属性", "成品图文件名",
                "L1","L2","L3","L4","展示风味说明","风味标签","杯具","操作方式","份量","份量单位"}
-EDIT_FIELDS = SAFE_FIELDS - {"商品ID", "半成品ID", "物料ID", "套餐ID", "门店ID"}
+# Photo identifiers are readable, but direct replacement must wait for the
+# approved managed asset workflow. Existing workbook import is a separate contract.
+EDIT_FIELDS = SAFE_FIELDS - {"商品ID", "半成品ID", "物料ID", "套餐ID", "门店ID", "成品图文件名"}
 
 def registered_fields(prefix, confidential=False):
     from bsv_hq_workbook_package import MAIN,table_specs
@@ -60,6 +62,12 @@ class Draft(BaseModel):
     reason: str = Field(min_length=8, max_length=500)
     request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     expected_actor: str | None = Field(default=None,max_length=80)
+
+class MenuCopyPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    baseline_sha256: str
+    record_id: str
+    fields: dict[str, str] = Field(default_factory=dict)
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -145,6 +153,12 @@ def check_draft(body, rows, active):
         fail("STORE_READ_ONLY", "门店主数据只能由原组织管理模块维护。", 403)
     if body.domain not in tuple(PREFIXES):
         fail("BAD_DOMAIN", "资料分类无效。", 422)
+    if "成品图文件名" in body.fields:
+        fail("PHOTO_WORKFLOW_REQUIRED","原出品图可查看；替换须经正式图片维护流程。",422)
+    if "制作时长（秒）" in body.fields:
+        seconds=body.fields["制作时长（秒）"].strip()
+        if not re.fullmatch(r"[0-9]{1,16}",seconds) or int(seconds)>9007199254740991:
+            fail("INVALID_DURATION","制作时长请填写非负整数秒，例如30。",422)
     if len(body.fields) > 30 or any(k not in editable_fields(body.domain) or not v.strip() or len(v)>4000 for k,v in body.fields.items()):
         fail("BAD_FIELDS", "包含未开放、空白或过长字段。", 422)
     page = next((v for k,v in rows.items() if k.startswith(body.domain+"_")), [])
@@ -161,6 +175,15 @@ def check_draft(body, rows, active):
             target = next(x for x in page if x["id"]==body.record_id)
             if not body.fields or any(k not in target["fields"] for k in body.fields):
                 fail("FIELD_NOT_REGISTERED", "请选择现有资料的已登记字段。", 422)
+            if body.domain in {"C","K"}:
+                from bsv_upm_menu_copy import check_copy_edit
+                try:check_copy_edit(rows,body.record_id,body.fields)
+                except (ValueError,KeyError,StopIteration) as exc:
+                    if str(exc)=="MIXED_COPY_EDIT":
+                        fail("MIXED_COPY_EDIT","请将顾客文案与制作、价格等资料分开提交。",422)
+                    if str(exc)=="COMMERCIAL_COPY_EDIT":
+                        fail("COMMERCIAL_COPY_EDIT","套餐简介可以独立修改；套餐内容、可选项和购买须知须保留原文，等待独立销售审批。",422)
+                    fail("MENU_PREVIEW_INVALID","文案无法按正式菜单规则生成；请核对简介及内部资料。",422)
         elif body.fields:
             fail("BAD_FIELDS", "退役只提交申请，不直接删除资料。", 422)
 
@@ -418,6 +441,28 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
 
+    @app.post("/api/v1/hq/catalog/menu-copy-preview", include_in_schema=False)
+    def menu_copy_preview(request: Request, body: MenuCopyPreview):
+        actor(request,"draft")
+        from bsv_upm_menu_copy import preview_item, check_copy_edit, COPY_INPUTS
+        path,digest=active_source()
+        if body.baseline_sha256!=digest:
+            fail("STALE_BASELINE","活动版本已更新，请刷新后预览。")
+        if not re.fullmatch(r"[CK][0-9]{6}",body.record_id):
+            fail("BAD_DOMAIN","仅现场成品及套餐支持对客文案预览。",422)
+        domain=body.record_id[0]
+        if any(k not in COPY_INPUTS[domain] or k not in editable_fields(domain) or not v.strip() or len(v)>4000 for k,v in body.fields.items()):
+            fail("BAD_FIELDS","包含未登记或不允许公开的文案字段。",422)
+        try:
+            rows=rows_for(path)
+            check_copy_edit(rows,body.record_id,body.fields)
+            item=preview_item(rows,body.record_id,body.fields)
+        except (ValueError,KeyError,StopIteration) as exc:
+            if str(exc)=="COMMERCIAL_COPY_EDIT":
+                fail("COMMERCIAL_COPY_EDIT","套餐仅可修改简介；请恢复原套餐内容、可选项与购买须知。",422)
+            fail("MENU_PREVIEW_INVALID","无法核验该产品的公开文案；请检查资料。",422)
+        return {"item":item,"source_sha256":digest,"status":"PREVIEW_ONLY"}
+
     @app.post("/api/v1/hq/catalog/preview", include_in_schema=False)
     async def preview(request: Request):
         await run_in_threadpool(actor,request,"draft")
@@ -491,7 +536,10 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         old=active[3] if active else {}
         return {"raw_sha256":digest,"sale_release_id":active[0] if active else None,"sale_source_sha256":active[1].strip() if active else None,
                 "pending_release_id":pending[0] if pending else None,
-                "items":[{"id":k,"name":v["name"],"price_cents":v["price_cents"],"listed":k in old,"changed":k in old and old[k]!=v} for k,v in current.items()]}
+                "items":[{"id":k,"name":v["name"],"price_cents":v["price_cents"],"listed":k in old,"changed":k in old and old[k]!=v,
+                          "approved_name":old[k].get("name") if k in old else None,
+                          "approved_price_cents":old[k].get("price_cents") if k in old else None}
+                         for k,v in current.items()]}
 
     @app.get("/api/v1/hq/catalog/versions", include_in_schema=False)
     def versions(request:Request):

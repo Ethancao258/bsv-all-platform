@@ -27,6 +27,34 @@ def test_fields_and_immutable_id():
             m.check_draft(body,ROWS,SHA)
     m.check_draft(draft(kind="create",record_id=""),ROWS,SHA)
 
+def test_photo_and_duration_direct_api_cannot_bypass_operator_restrictions():
+    from copy import deepcopy
+    rows=deepcopy(ROWS)
+    rows["C_现场成品"][0]["fields"].update({"成品图文件名":"old.png","制作时长（秒）":"30"})
+    for fields,code in [({"成品图文件名":"unapproved.png"},"PHOTO_WORKFLOW_REQUIRED"),({"制作时长（秒）":"-1"},"INVALID_DURATION"),({"制作时长（秒）":"abc"},"INVALID_DURATION")]:
+        with pytest.raises(HTTPException) as e:m.check_draft(draft(fields=fields),rows,SHA)
+        assert e.value.detail["code"]==code
+
+def test_copy_draft_rejects_mixed_and_filtered_content():
+    from copy import deepcopy
+    from bsv_layouts import registry
+    from bsv_v9_import import SHEETS
+    rows={page:[] for page in SHEETS}
+    rows["C_现场成品"]=deepcopy(ROWS["C_现场成品"])
+    rows["C_现场成品"][0]["fields"]["产品故事"]="原故事"
+    t=next(page for page in SHEETS if page.startswith("T_"))
+    rows[t]=[{"id":f"T{i:06}","fields":{"门店ID":store["store_id"]}} for i,store in enumerate(registry(),1)]
+    m.check_draft(draft(fields={"产品故事":"新鲜果香"}),rows,SHA)
+    for fields,code in [({"产品故事":"新鲜果香","标注售价":"99"},"MIXED_COPY_EDIT"),({"产品故事":"员工制作步骤"},"MENU_PREVIEW_INVALID")]:
+        with pytest.raises(HTTPException) as e:m.check_draft(draft(fields=fields),rows,SHA)
+        assert e.value.detail["code"]==code
+    k=next(page for page in SHEETS if page.startswith("K_"))
+    rows[k]=[{"id":"K000001","fields":{"套餐名称":"测试","完整商品文案":"商品简介：\n原简介\n套餐内容：\n两杯"}}]
+    m.check_draft(draft(domain="K",record_id="K000001",fields={"完整商品文案":"商品简介：\n新简介\n套餐内容：\n两杯"}),rows,SHA)
+    with pytest.raises(HTTPException) as e:
+        m.check_draft(draft(domain="K",record_id="K000001",fields={"完整商品文案":"商品简介：\n新简介\n套餐内容：\n十杯"}),rows,SHA)
+    assert e.value.detail["code"]=="COMMERCIAL_COPY_EDIT"
+
 def test_dual_review_and_stale_baseline(tmp_path):
     one=m.new_draft(tmp_path,"ENTITY","TRA0001",draft().model_dump())
     review=m.Review(decision="approve",reason="已经独立检查全部草稿")
