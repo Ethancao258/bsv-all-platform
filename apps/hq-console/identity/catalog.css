@@ -138,3 +138,16 @@
 .catalog-main .catalog-login-links button{width:auto;min-height:36px;font-size:14px;margin:0}
 .catalog-main .catalog-login #catalogLoginMessage:empty{display:none}
 @media(max-width:480px){.catalog-main.catalog-login-only{padding:26px 12px}.catalog-main .catalog-login{width:100%;padding:22px}.catalog-main .catalog-login-links{gap:10px}}
+
+/* Contextual assistance and comfortable touch targets for Chinese operator UI. */
+.catalog-main .catalog-field-hint{display:block;color:#625b50;font-size:14px;line-height:1.55;font-weight:400;margin:4px 0 6px}
+.catalog-main .catalog-required{display:inline-block;color:#953625;font-size:13px;font-weight:600;margin-left:4px}
+.catalog-main .catalog-record-action{display:block;color:#245746;font-size:14px;margin-top:8px;font-weight:600}
+.catalog-main button,.catalog-main select,.catalog-main input:not([type=hidden]):not([type=checkbox]):not([type=radio]){min-height:44px}
+.catalog-main input,.catalog-main textarea,.catalog-main select{font-size:16px;line-height:1.5}
+.catalog-main button:focus-visible,.catalog-main a:focus-visible,.catalog-main input:focus-visible,.catalog-main textarea:focus-visible,.catalog-main select:focus-visible{outline:3px solid #26634d;outline-offset:3px}
+.catalog-main [aria-invalid=true]{border:2px solid #a12626}
+.catalog-main #fieldFeedback:not(:empty){color:#a12626;padding:8px 0;line-height:1.5}
+.catalog-main .catalog-field-group label{margin-bottom:16px}
+.catalog-main #fields input,.catalog-main #fields textarea{scroll-margin-block:100px}
+@media(max-width:480px){.catalog-main .catalog-field-hint{font-size:14px}.catalog-main .catalog-record{padding:12px}.catalog-main #editSections{display:flex;flex-wrap:wrap;gap:8px}}
