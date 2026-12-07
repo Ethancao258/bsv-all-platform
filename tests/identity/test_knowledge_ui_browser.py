@@ -181,3 +181,30 @@ def test_multiple_store_selection_and_fresh_premix():
         assert detail_calls[-1]=="fixture-store"
         expect(page.get_by_role("button",name="标准做法",exact=True)).to_have_attribute("aria-pressed","true")
         browser.close()
+
+
+def test_staff_legacy_deep_link_requires_explicit_store_and_keeps_product():
+    other={**SCOPE,"store_id":"fixture-other","name":"另一测试门店"}
+    calls=[]
+    def route(req):
+        url=urlsplit(req.request.url);path=url.path;params=parse_qs(url.query)
+        files={"/recipes/":STAFF/"knowledge.html","/assets/style.css":STAFF/"assets/style.css","/hq-assets/knowledge-ui.js":HQ/"knowledge-ui.js","/hq-assets/knowledge-ui.css":HQ/"knowledge-ui.css"}
+        if asset(req,path,files):return
+        if path.endswith("/context"):return respond(req,{"stores":[SCOPE,other]})
+        if path.endswith("/detail"):
+            calls.append((params["store_id"][0],params["product_id"][0]))
+            return respond(req,{**PRODUCT,"approved":True,"slots":[],"has_photo":False})
+        return req.fulfill(status=404,body="")
+    with sync_playwright() as p:
+        browser=p.chromium.launch()
+        page=browser.new_page(viewport={"width":320,"height":800})
+        page.route("https://bsv-knowledge.test/**",route)
+        page.goto("https://bsv-knowledge.test/recipes/?id=C000001&store=fixture-other")
+        expect(page.get_by_text("先选择你现在工作的门店，避免查到其他店的物料位置。")).to_be_visible()
+        assert calls==[]
+        page.get_by_role("button",name="测试门店",exact=True).click()
+        expect(page.get_by_text("测试步骤一")).to_be_visible()
+        assert calls==[("fixture-store","C000001")]
+        expect(page.locator(".knowledge-current-store")).to_contain_text("当前门店：测试门店")
+        assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth+2")
+        browser.close()
