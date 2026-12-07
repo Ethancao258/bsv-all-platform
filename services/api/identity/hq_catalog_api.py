@@ -36,7 +36,9 @@ SAFE_FIELDS = {"商品名称", "半成品名称", "物料名称", "套餐名称"
                "区域参考售价", "核心参考售价", "规格量", "规格单位", "售卖扣减量",
                "英文名称", "产品故事", "风味描述", "过敏原", "酒精属性", "成品图文件名",
                "L1","L2","L3","L4","展示风味说明","风味标签","杯具","操作方式","份量","份量单位"}
-EDIT_FIELDS = SAFE_FIELDS - {"商品ID", "半成品ID", "物料ID", "套餐ID", "门店ID"}
+# Photo identifiers are readable, but direct replacement must wait for the
+# approved managed asset workflow. Existing workbook import is a separate contract.
+EDIT_FIELDS = SAFE_FIELDS - {"商品ID", "半成品ID", "物料ID", "套餐ID", "门店ID", "成品图文件名"}
 
 def registered_fields(prefix, confidential=False):
     from bsv_hq_workbook_package import MAIN,table_specs
@@ -151,6 +153,12 @@ def check_draft(body, rows, active):
         fail("STORE_READ_ONLY", "门店主数据只能由原组织管理模块维护。", 403)
     if body.domain not in tuple(PREFIXES):
         fail("BAD_DOMAIN", "资料分类无效。", 422)
+    if "成品图文件名" in body.fields:
+        fail("PHOTO_WORKFLOW_REQUIRED","原出品图可查看；替换须经正式图片维护流程。",422)
+    if "制作时长（秒）" in body.fields:
+        seconds=body.fields["制作时长（秒）"].strip()
+        if not re.fullmatch(r"[0-9]{1,16}",seconds) or int(seconds)>9007199254740991:
+            fail("INVALID_DURATION","制作时长请填写非负整数秒，例如30。",422)
     if len(body.fields) > 30 or any(k not in editable_fields(body.domain) or not v.strip() or len(v)>4000 for k,v in body.fields.items()):
         fail("BAD_FIELDS", "包含未开放、空白或过长字段。", 422)
     page = next((v for k,v in rows.items() if k.startswith(body.domain+"_")), [])

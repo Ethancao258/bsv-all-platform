@@ -27,6 +27,14 @@ def test_fields_and_immutable_id():
             m.check_draft(body,ROWS,SHA)
     m.check_draft(draft(kind="create",record_id=""),ROWS,SHA)
 
+def test_photo_and_duration_direct_api_cannot_bypass_operator_restrictions():
+    from copy import deepcopy
+    rows=deepcopy(ROWS)
+    rows["C_现场成品"][0]["fields"].update({"成品图文件名":"old.png","制作时长（秒）":"30"})
+    for fields,code in [({"成品图文件名":"unapproved.png"},"PHOTO_WORKFLOW_REQUIRED"),({"制作时长（秒）":"-1"},"INVALID_DURATION"),({"制作时长（秒）":"abc"},"INVALID_DURATION")]:
+        with pytest.raises(HTTPException) as e:m.check_draft(draft(fields=fields),rows,SHA)
+        assert e.value.detail["code"]==code
+
 def test_copy_draft_rejects_mixed_and_filtered_content():
     from copy import deepcopy
     from bsv_layouts import registry

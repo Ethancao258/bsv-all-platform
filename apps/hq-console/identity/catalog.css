@@ -165,3 +165,5 @@
 .catalog-main .km-guide{margin:8px 0 14px;padding:10px 12px;border:1px solid #c8bba5;border-radius:8px;background:#fffdf9}
 .catalog-main .km-guide strong{display:block;font-size:17px}
 .catalog-main .km-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.catalog-main .km-item>strong{grid-column:1/-1}.catalog-main .km-item>button{grid-column:1/-1;justify-self:start}
+
+.catalog-main .catalog-nav button{padding:10px 8px;min-height:64px;text-align:left;white-space:normal}.catalog-main .catalog-nav strong,.catalog-main .catalog-nav small{display:block;line-height:1.45}.catalog-main .catalog-nav small{font-size:13px;font-weight:400;margin-top:3px;color:inherit;opacity:.94}.catalog-main .catalog-category .category-help{font-size:13px;color:inherit;line-height:1.5}.catalog-main .km-notice strong{display:block;margin:2px 0 5px;font-size:16px}
