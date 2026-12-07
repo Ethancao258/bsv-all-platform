@@ -18,7 +18,8 @@ def fixture(domain="C"):
 def test_copy_only(domain):
     old,new,draft,receipt=fixture(domain)
     result=candidate(old,new,draft,receipt,A)
-    assert result["items"][0]["flavor"]=="新介绍"
+    assert result["items"][0]["flavor"]==("原介绍" if domain=="C" else "新介绍")
+    if domain=="C":assert result["items"][0]["story"]=="新故事"
     assert result["items"][0]["reference_price"]=={"amount":88}
     assert result["items"][0]["active"] is True
     assert result["items"][0]["name"]=="原名"

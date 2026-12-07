@@ -13,6 +13,8 @@ COPY_INPUTS={
 # Bundle contents, choices and terms may affect commercial obligations.
 # This adapter updates the summary only; the original approved package stays intact.
 OUTPUTS={"C":("flavor","flavor_tag","story","public_flavor"),"K":("flavor",)}
+FIELD_OUTPUT={"产品故事":("story",),"风味描述":("flavor",),"展示风味说明":("flavor",),
+ "风味标签":("flavor_tag",),"对客风味文案":("public_flavor",),"完整商品文案":("flavor","description")}
 HEX=re.compile(r"[a-f0-9]{64}")
 def canonical(value):
     return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
@@ -63,7 +65,8 @@ def candidate(previous, projected, draft, receipt, active_sha):
     if x.get("kind")!=y.get("kind") or x.get("kind")!=("prepared" if domain=="C" else "bundle"):
         raise ValueError("kind mismatch")
     # Copy field projection comes from approved canonical record, not browser input.
-    for key in OUTPUTS[domain]:
+    allowed={output for field in fields for output in FIELD_OUTPUT[field]}
+    for key in allowed-{"description"}:
         if key in y:x[key]=y[key]
         elif key=="public_flavor":x.pop(key,None)
     if domain=="K":
@@ -74,7 +77,6 @@ def candidate(previous, projected, draft, receipt, active_sha):
     # Enforce exact preservation of all non-copy fields, all other products,
     # prices, sale release identity, store list, and top-level metadata.
     before=deepcopy(previous);after=deepcopy(old)
-    allowed=set(OUTPUTS[domain])|({"description"} if domain=="K" else set())
     for obj in (before,after):
         for item in obj["items"]:
             if item.get("product_id")==rid:
