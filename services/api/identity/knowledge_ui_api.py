@@ -184,6 +184,11 @@ class Detail(Item):
     has_photo: bool = False
     allergens: str = ""
 
+def validate_manager_location(location):
+    """Blank physical paths cannot implicitly erase an approved location."""
+    if location.replacement_locations is None and not any(getattr(location,k).strip() for k in ("area","station","cabinet","level","drawer","direction")):
+        fail("LOCATION_EMPTY","至少填写一项实际存放位置，或明确选择清空。仅填写备注不会清空位置。",422)
+
 def validate_manager_methods(body):
     """Reject blank steps, malformed quantities and duplicate input keys before any source write.
     Source adapter still owns actual reference, unit and revision validation.
@@ -199,14 +204,14 @@ def validate_manager_methods(body):
             if key in seen:fail("DUPLICATE_INPUT",f"{label}第{i}项物品重复，请核对合并数量。",422)
             seen.add(key)
             q=item.quantity.strip()
-            # Free-text legacy amount is not converted or guessed; numerical values must be finite and positive.
-            if q:
+            # Match the canonical document validator; legacy free text must be reviewed, not guessed.
+            if not q:fail("INVALID_AMOUNT",f"{label}第{i}项缺少实际用量，请核对后填写。",422)
+            if q not in {"适量","按步骤"}:
                 try:value=Decimal(q)
-                except InvalidOperation:
-                    if q.lower() in {"nan","inf","infinity","+inf","-inf"}:fail("INVALID_AMOUNT",f"{label}第{i}项数量无效。",422)
-                else:
-                    if not value.is_finite() or value<=0:fail("INVALID_AMOUNT",f"{label}第{i}项数量须为正数。",422)
-                if q not in {"适量","按步骤"} and not item.unit.strip() and item.item_type in {"material","semifinished"}:fail("UNIT_REQUIRED",f"{label}第{i}项请填写实际单位。",422)
+                except InvalidOperation:fail("INVALID_AMOUNT",f"{label}第{i}项请填写实际数字、适量或按步骤。",422)
+                if not value.is_finite() or value<=0 or value>1000000 or value.as_tuple().exponent < -6:
+                    fail("INVALID_AMOUNT",f"{label}第{i}项数量须大于零、不超过1000000，且最多六位小数。",422)
+                if not item.unit.strip():fail("UNIT_REQUIRED",f"{label}第{i}项请填写实际单位。",422)
 
 def sanitize_detail(raw, legal, store, product_id):
     # Never send arbitrary source fields (costs, suppliers, proof, internal IDs).
@@ -409,8 +414,7 @@ def install_knowledge_ui(app,router,settings,current_session,grant_guard,web,hq)
             if not service.store_name(legal,body.store_id):fail("STORE_UNCONFIRMED","该门店不在已确认范围。",403)
             if body.location.revision_id!=body.base_revision:fail("STALE_BASELINE","位置版本不一致。",409)
             if body.premix_confirmation is not None:fail("LOCATION_FIELDS","位置不能同时变更预调状态。",422)
-            if body.location.replacement_locations is None and not any(v.strip() for k,v in body.location.model_dump().items() if k in {"area","station","cabinet","level","drawer","direction","note"}):
-                fail("LOCATION_EMPTY","至少填写一项实际位置，或明确选择清空。",422)
+            validate_manager_location(body.location)
         else:
             if not body.store_id or body.premix_confirmation is None or any(v is not None for v in (body.methods,body.alternative_enabled,body.item_type,body.item_id,body.location)):
                 fail("PREMIX_FIELDS","请选择门店并填写实际预调核验。",422)
