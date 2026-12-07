@@ -38,3 +38,27 @@ The same existing root-locked bsv_upm_menu_publish.py now supports an exact mana
 
 ## Third increment — active-source media audit and asset-ID integrity
 New HQ on-demand photo inventory reads the verified active workbook/PG source and actual existing resolver, then confirms source SHA did not change; reports missing, pending review, missing/invalid file, verified managed or accessible legacy, and unresolved asset-ID linkage. No writes, no periodic scanning, no new database. Managed image reads now enforce immutable digest and trusted persistent file; never fall back to packaged files for managed names. The real field dictionary confirms C Z (成品图文件名) is PUBLIC, C AQ (图片素材ID) is PUBLIC, C AY/AZ are RESTRICTED. Replacement preserves existing AQ and review flags; if AQ is nonempty the replacement is blocked until the actual authoritative asset ID semantics have been verified. Only set BSV_PRODUCT_MEDIA_EXISTING_ASSET_ID_MODE=STABLE_LOGICAL_VERIFIED in both runtimes when real references establish that AQ is a stable logical identity (not a specific image/version); otherwise retain block and use the existing asset authority. No invented ID and no undocumented override. All prior rows and bytes remain.
+
+## Fourth increment — backup/restore byte manifest and one-pass commands
+Added bsv_product_media_backup.py. It inventories actual persistent asset root, managed staged image bytes inside the original draft root, and optional actual public managed asset root. It refuses symlinks, nonregular files, overlapping roots and inconsistent managed hashes. It emits relative paths and SHA-256 only (private operator artifact); verification requires exact byte inventory in restored directories. It is NOT a backup archive and does not prove database restoration. Use existing backup service to archive these roots + existing whole draft directory + existing DB and approved menu JSON under the existing quiesce/lock; include manifest privately. No new timer. Restore to isolated paths first, compare manifest, then validate canonical image references and public pointer readback.
+
+From actual integrated repo, use the existing service Python interpreter (no fake environment):
+```sh
+python -m unittest discover -s tests/bsv1 -p 'test_product_media.py' -v
+python -m unittest discover -s tests/bsv1 -p 'test_upm_menu_publish.py' -v
+python -m unittest discover -s tests/bsv1 -p 'test_upm_menu_copy.py' -v
+bash tests/identity/check.sh
+```
+For asset manifest use already verified actual path variables (do not guess values):
+```sh
+umask 077
+python services/api/bsv1/bsv_product_media_backup.py --media-root "$ACTUAL_MEDIA_ROOT" --draft-root "$ACTUAL_DRAFT_ROOT" --public-root "$ACTUAL_PUBLIC_PHOTO_ROOT" > "$PRIVATE_BACKUP_DIR/product-media-manifest.json"
+python services/api/bsv1/bsv_product_media_backup.py --media-root "$RESTORED_MEDIA_ROOT" --draft-root "$RESTORED_DRAFT_ROOT" --public-root "$RESTORED_PUBLIC_PHOTO_ROOT" --verify "$PRIVATE_BACKUP_DIR/product-media-manifest.json"
+```
+If public path has not been approved, omit --public-root on both commands; label scope PRIVATE_ONLY. For existing private raw release use the existing worker, not a separate command. For a public photo after exact raw receipt, use existing root-controlled publisher:
+```sh
+python services/api/bsv1/bsv_upm_menu_publish.py --policy "$ACTUAL_ROOT_POLICY" --evidence "$ACTUAL_ROOT_EVIDENCE" --draft-id "$ACTUAL_APPROVED_DRAFT"
+python services/api/bsv1/bsv_upm_menu_publish.py --policy "$ACTUAL_ROOT_POLICY" --evidence "$ACTUAL_ROOT_EVIDENCE" --draft-id "$ACTUAL_APPROVED_DRAFT" --approval "$ACTUAL_SIGNED_PHOTO_APPROVAL"
+python services/api/bsv1/bsv_upm_menu_publish.py --policy "$ACTUAL_ROOT_POLICY" --evidence "$ACTUAL_ROOT_EVIDENCE" --draft-id "$ACTUAL_APPROVED_DRAFT" --inspect
+```
+Root policy must pass original exact SHA and sole worker checks and upm_copy_enabled, upm_shared_worker_lock_verified, upm_photo_enabled; only bind existing real paths. Public approval must be actual operator-authorized and match candidate SHA, previous SHA, active SHA, draft ID, legal scope and expiry. Never generate approval on behalf of an absent reviewer. No need for new deployment or data schema.

@@ -36,7 +36,7 @@ class ProductMediaTest(unittest.TestCase):
         try:from PIL import Image
         except ImportError:self.skipTest("Pillow optional dependency not installed")
         import io
-        raw=io.BytesIO();Image.new("RGB",(100,100),"red").save(raw,format="JPEG",exif=b"Exif\x00\x00fixture")
+        raw=io.BytesIO();exif=Image.Exif();exif[270]="private fixture";Image.new("RGB",(100,100),"red").save(raw,format="JPEG",exif=exif)
         data=normalize(raw.getvalue())
         with Image.open(io.BytesIO(data)) as image:
             self.assertEqual(image.format,"JPEG")
@@ -69,4 +69,19 @@ class PublicProductMediaTest(unittest.TestCase):
             path.unlink()
             with self.assertRaises(ValueError):retain_approved_pointer(menu,{"photo":pointer},"C000001")
 
+class ProductMediaBackupTest(unittest.TestCase):
+    def test_manifest_restores_exact_bytes_and_detects_loss(self):
+        from bsv_product_media_backup import manifest,verify
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);media=root/"media";drafts=root/"drafts";public=root/"public"
+            for path in (media,drafts,public):path.mkdir()
+            (media/"old.jpg").write_bytes(b"legacy")
+            stage(drafts,b"draft")
+            (public/"existing.jpg").write_bytes(b"published")
+            expected=manifest(media,drafts,public)
+            self.assertEqual(verify(expected,manifest(media,drafts,public))["files"],3)
+            (public/"existing.jpg").unlink()
+            with self.assertRaises(ValueError):verify(expected,manifest(media,drafts,public))
+            (media/"link").symlink_to(drafts)
+            with self.assertRaises(ValueError):manifest(media,drafts,public)
 if __name__=="__main__":unittest.main()
