@@ -141,6 +141,11 @@ def menu_payload(source,release,menu):
     # policy is approved. Do not turn any reference price into a POS price.
     old=json.loads(menu.read_text(encoding="utf-8"))
     if old.get("schema")!="bsv.public-menu.v2":raise ValueError("现有客用菜单格式不兼容")
+    from bsv_product_media_public import retain_approved_pointer
+    old_c={i["product_id"]:i for i in old["items"] if i.get("kind")=="prepared"}
+    for i in rows:
+        prior=old_c.get(i["product_id"])
+        if prior and prior.get("photo"):i["photo"]=retain_approved_pointer(menu,prior,i["product_id"])
     legacy=[i for i in old["items"] if i.get("kind")=="bundle"]
     allowed=set(result["items"][0]) if result["items"] else set()
     if legacy and (not allowed or any(set(i)-allowed-{"public_flavor"} for i in legacy)):

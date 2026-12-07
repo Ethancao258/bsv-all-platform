@@ -39,6 +39,10 @@ def test_staff_transport_uses_real_session_and_scope(monkeypatch,client):
 @pytest.mark.parametrize("quantity,unit,steps,repeat,code",[
     ("-1","mL",["one"],False,"INVALID_AMOUNT"),
     ("NaN","mL",["one"],False,"INVALID_AMOUNT"),
+    ("","mL",["one"],False,"INVALID_AMOUNT"),
+    ("不清楚","mL",["one"],False,"INVALID_AMOUNT"),
+    ("1000001","mL",["one"],False,"INVALID_AMOUNT"),
+    ("0.0000001","mL",["one"],False,"INVALID_AMOUNT"),
     ("30","",["one"],False,"UNIT_REQUIRED"),
     ("30","mL",["one"," "],False,"EMPTY_STEP"),
     ("30","mL",["one"],True,"DUPLICATE_INPUT"),
@@ -49,3 +53,12 @@ def test_recipe_validation(quantity,unit,steps,repeat,code):
     body=ManagerDraft(kind="recipe",product_id="C000001",base_revision="r1",request_id="a"*32,reason="fixture reason",alternative_enabled=False,methods={"standard":{"inputs":[item,item] if repeat else [item],"steps":steps}})
     with pytest.raises(HTTPException) as exc:validate_manager_methods(body)
     assert exc.value.detail["code"]==code
+
+
+def test_location_note_cannot_implicitly_clear_physical_path():
+    from services.api.identity.knowledge_ui_api import ManagerLocation,validate_manager_location
+    with pytest.raises(HTTPException) as exc:
+        validate_manager_location(ManagerLocation(revision_id="r1",note="只改备注"))
+    assert exc.value.detail["code"]=="LOCATION_EMPTY"
+    validate_manager_location(ManagerLocation(revision_id="r1",area="吧台",note="新备注"))
+    validate_manager_location(ManagerLocation(revision_id="r1",replacement_locations=[]))

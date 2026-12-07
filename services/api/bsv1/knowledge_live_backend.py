@@ -392,6 +392,8 @@ class KnowledgeBackend:
                     if current["revision_id"]!=payload["base_revision"]:fail("STALE_BASELINE","位置已更新。")
                     loc=payload["location"]
                     path=[loc[k].strip() for k in LOCATION_KEYS[:-1] if loc.get(k,"").strip()]
+                    if not path and loc.get("replacement_locations") is None:
+                        fail("LOCATION_EMPTY","请填写实际位置；清空原位置必须明确提交清空操作。")
                     entries=[{"path":path,**({"note":loc["note"].strip()} if loc.get("note","").strip() else {})}] if path else []
                     old=current["existing_locations"]
                     if loc.get("replacement_locations") is not None:

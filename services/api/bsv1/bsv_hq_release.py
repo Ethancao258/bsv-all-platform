@@ -165,6 +165,10 @@ def execute(args):
                 if [x for x in details["cells"] if x["formula_cache"]]!=d["package"].get("computed_changes",[]):refuse("重算结果与审核候选不一致")
                 if d["kind"]=="excel" and details!=d.get("preview",{}).get("changes",{}).get("cell_review"):refuse("已审核细项与发布包不匹配")
                 verify_draft_change(d,old,originals[0])
+            if d.get("managed_photo"):
+                from bsv_product_media import install_approved
+                from bsv_v9_import import unpack_v9
+                install_approved(root,d,unpack_v9(old)[0],apply=False)
             if active!=baseline:
                 # A crash after PG commit but before receipt never triggers a
                 # second write. A separate operator must reconcile the audit.
@@ -176,6 +180,11 @@ def execute(args):
             if (root/(d["id"]+".release.json")).exists():refuse("已有发布回执")
             approval=approval_dir/(d["id"]+".approval.json")
             if approval.exists() or approval.is_symlink():refuse("已有签名审批，先审计再恢复")
+            if d.get("managed_photo"):
+                # Install immutable bytes BEFORE canonical source activation.
+                # A failed activation leaves only an unreferenced image, never a broken active reference.
+                require_grants(d)
+                install_approved(root,d,unpack_v9(old)[0],apply=True)
             approver=os.environ.get("SUDO_USER") or getpass.getuser()
             create_approval(folder,archive,approver=approver,change_id="HQ-CATALOG/"+d["id"],
                             expected_active_source_sha256=baseline,output=approval,

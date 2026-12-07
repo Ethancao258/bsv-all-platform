@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from copy import deepcopy
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"services/api/bsv1"))
-from bsv_upm_menu_copy import candidate,preview_item,digest
+from bsv_upm_menu_copy import candidate,preview_item,digest,bundle_non_summary
 A="a"*64
 B="b"*64
 D="d"*32
@@ -66,6 +66,14 @@ class TestUpmMenuCopy(unittest.TestCase):
         self.assertNotIn("十杯",str(item))
         self.assertNotIn("新条款",str(item))
         with self.assertRaises(ValueError):preview_item(pages,"K000001",{"完整商品文案":"套餐内容：\n十杯"})
+    def test_raw_commercial_guard_preserves_all_non_summary_sections(self):
+        original="商品标题\n原标题\n商品简介：\n原介绍\n套餐内容：\n两杯\n购买须知：\n原条款"
+        revised=original.replace("原介绍","新介绍")
+        self.assertEqual(bundle_non_summary(original),bundle_non_summary(revised))
+        for change in (revised.replace("原标题","新标题"),revised.replace("两杯","十杯"),revised.replace("原条款","新条款")):
+            self.assertNotEqual(bundle_non_summary(original),bundle_non_summary(change))
+        for ambiguous in ("商品简介:\n新介绍\n套餐内容：\n两杯","商品简介：\n介绍\n套餐内容:\n两杯","商品简介：\n介绍\n商品介绍：\n另一介绍"):
+            with self.assertRaises(ValueError):bundle_non_summary(ambiguous)
     def test_preview_reject_private(self):
         with self.assertRaises(ValueError):preview_item({},"C000001",{"配方文字":"secret"})
     def test_preview_actual_projection(self):
