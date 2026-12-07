@@ -336,10 +336,11 @@ def review_draft(root, key, entity, actor, body, active):
 
 def entry_readiness(path):
     # Read-only checks. Do not allocate an ID or infer approval from a UI setting.
-    from bsv_hq_ids import verified_legacy_ids
+    from bsv_hq_ids import allocation_readiness
     from bsv_catalog_workbook_preview import _formula_index
+    mode="BLOCKED"
     try:
-        verified_legacy_ids(private_root())
+        mode=allocation_readiness(private_root())
         id_ready=True
     except (ValueError,OSError,HTTPException):id_ready=False
     try:
@@ -348,7 +349,7 @@ def entry_readiness(path):
         recalc_ready=not formulas or (p.is_absolute() and not p.is_symlink() and p.is_file() and p.stat().st_uid==0 and not p.stat().st_mode&0o022 and os.access(p,os.X_OK))
     except (ValueError,OSError):recalc_ready=False
     # Configured is not tested or production-approved. Never claim automatic release.
-    return {"id_ready":id_ready,"recalculator_configured":bool(recalc_ready),"release_verified":False}
+    return {"id_ready":id_ready,"id_mode":mode,"recalculator_configured":bool(recalc_ready),"release_verified":False}
 
 def install_catalog_routes(app, router, settings, grant_guard, person_for_subject, hq):
     def actor(request, action):
