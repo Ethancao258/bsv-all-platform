@@ -41,6 +41,31 @@ class TestUpmMenuCopy(unittest.TestCase):
         with self.assertRaises(ValueError):candidate(old,new,draft,receipt,B)
         old["items"].pop(0)
         with self.assertRaises(ValueError):candidate(old,new,draft,receipt,A)
+    def test_reject_missing_summary_and_ambiguous_prior(self):
+        old,new,draft,receipt=fixture("K")
+        new["items"][0]["description"]="套餐内容：\n十杯"
+        with self.assertRaises(ValueError):candidate(old,new,draft,receipt,A)
+        old,new,draft,receipt=fixture("K")
+        old["items"][0]["description"]="未知的历史格式"
+        with self.assertRaises(ValueError):candidate(old,new,draft,receipt,A)
+    def test_reject_filtered_story(self):
+        old,new,draft,receipt=fixture()
+        new["items"][0]["story"]=""
+        with self.assertRaises(ValueError):candidate(old,new,draft,receipt,A)
+    def test_bundle_preview_and_publish_only_summary(self):
+        from bsv_layouts import registry
+        from bsv_v9_import import SHEETS
+        pages={page:[] for page in SHEETS}
+        k=next(page for page in SHEETS if page.startswith("K_"))
+        pages[k]=[{"id":"K000001","fields":{"套餐名称":"测试套餐","完整商品文案":"商品简介：\n原介绍\n套餐内容：\n两杯"}}]
+        t=next(page for page in SHEETS if page.startswith("T_"))
+        pages[t]=[{"id":f"T{i:06}","fields":{"门店ID":store["store_id"]}} for i,store in enumerate(registry(),1)]
+        item=preview_item(pages,"K000001",{"完整商品文案":"商品简介：\n新介绍\n套餐内容：\n十杯\n购买须知：\n新条款"})
+        self.assertEqual(item["description"],"商品简介：\n新介绍")
+        self.assertEqual(item["flavor"],"新介绍")
+        self.assertNotIn("十杯",str(item))
+        self.assertNotIn("新条款",str(item))
+        with self.assertRaises(ValueError):preview_item(pages,"K000001",{"完整商品文案":"套餐内容：\n十杯"})
     def test_preview_reject_private(self):
         with self.assertRaises(ValueError):preview_item({},"C000001",{"配方文字":"secret"})
     def test_preview_actual_projection(self):

@@ -14,7 +14,7 @@ class CatalogError extends Error{constructor(message,status=0,code="",unknown=fa
 function fieldName(k){return ({出品关联ID:"关联出品",投入物料ID:"投入物料",商品ID:"关联商品",门店ID:"适用门店"})[k]||k;}
 function showGroup(title){activeGroup=title;for(const x of $("fields").querySelectorAll(".catalog-field-group"))x.hidden=x.dataset.group!==title;for(const b of $("editSections").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.group===title));updateUpmGuide();}
 function fieldIssue(input,message){if(input.id==="reason")$("reasonPanel").open=true;const group=input.closest(".catalog-field-group");if(group)showGroup(group.dataset.group);input.setAttribute("aria-invalid","true");const desc=(input.getAttribute("aria-describedby")||"").split(" ").filter(x=>x&&x!=="fieldFeedback");input.setAttribute("aria-describedby",[...desc,"fieldFeedback"].join(" "));$("fieldFeedback").textContent=message;input.focus();input.scrollIntoView({block:"nearest"});say(message,true);}
-function updateCount(){const n=[...$("fields").querySelectorAll("[data-field]")].filter(x=>x.value!==x.dataset.original).length;$("changeCount").textContent=n?"已修改 "+n+" 项 · 提交前可检查修改清单":"尚未修改资料";}
+function updateCount(){const changed=[...$("fields").querySelectorAll("[data-field]")].filter(x=>x.value!==x.dataset.original);const n=changed.length;$("changeCount").textContent=n?"已修改 "+n+" 项 · 带数字的分区含未提交修改":"尚未修改资料";for(const b of $("editSections").querySelectorAll("button")){const count=changed.filter(x=>x.closest(".catalog-field-group")?.dataset.group===b.dataset.group).length;b.textContent=b.dataset.group+(count?" · "+count+"项":"");b.setAttribute("aria-label",b.dataset.group);b.setAttribute("aria-description",count?"有"+count+"项未提交修改":"没有未提交修改");}}
 function setEditing(value){const work=document.querySelector(".catalog-work");work.classList.toggle("is-editing",value);work.classList.remove("is-expanded");$("backList").hidden=!value;$("expandEdit").hidden=true;$("productToolbar").classList.toggle("mobile-hide",value);if(value){$("editTitle").focus({preventScroll:true});$("edit").scrollIntoView({block:"start"});}}
 function showRecovery(title,copy,actions=[]){$("recovery").hidden=false;$("recoveryTitle").textContent=title;$("recoveryText").textContent=copy;$("recoveryActions").replaceChildren();for(const [label,fn] of actions){const b=el("button",label);b.type="button";b.className="secondary";b.onclick=run(fn);$("recoveryActions").append(b);}$("recoveryTitle").focus({preventScroll:true});$("recovery").scrollIntoView({block:"nearest"});}
 let recoveredRequest=null;
@@ -223,7 +223,7 @@ async function previewMenuCopy(){
   const item=d.item;node.replaceChildren(el("p","预览 · 尚未发布","small"),el("h3",item.name));
   if(item.name_en)node.append(el("p",item.name_en,"small"));
   if(id.startsWith("K"))node.append(el("p","套餐本阶段仅预览可公开简介；实际包含内容及购买须知保持现有核准版本。","small"));
-  for(const [key,label] of [["flavor","风味"],["public_flavor","对客风味"],["story","产品故事"],["description","套餐介绍"]])if(item[key])node.append(el("strong",label),el("p",item[key]));
+  for(const [key,label] of [["flavor","风味"],["public_flavor","对客风味"],["story","产品故事"],["description","套餐简介"]])if(item[key])node.append(el("strong",label),el("p",item[key]));
   node.append(el("p","不改变现有菜单的价格、在售状态及套餐实际包含内容。实际菜单展示以正式发布回执为准。","small"));
  }catch(e){if(seq===upmPreviewSeq&&selected?.id===id)node.replaceChildren(el("p",detailError(e), "small"));}
 }
@@ -280,7 +280,7 @@ async function draft(){
  if(x.value.trim()&&(kind==="create"||changed)){if(/^(标注售价|核准售价)$/.test(k)&&(!/^\d+(\.\d{1,2})?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零、最多两位小数的人民币金额，例如 98.50。");return;}if(k==="投料数量"&&(!/^\d+(\.\d+)?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零的实际用量，例如 30。");return;}fields[k]=x.value;}}
  if(kind==="edit"&&!Object.keys(fields).length){$("fieldFeedback").textContent="尚未修改，请先调整需要变更的内容。";return;}
  if(kind==="edit"&&["C","K"].includes(domain)&&Object.keys(fields).some(k=>publicCopyFields.has(k))&&Object.keys(fields).some(k=>!publicCopyFields.has(k))){
-  $("fieldFeedback").textContent="本次同时修改了对客文案及其他资料。请先分开提交，避免菜单发布混入制作、价格或其他变更。当前输入仍保留，请在相应分区恢复暂不提交的字段。";return;
+  const copyKeys=Object.keys(fields).filter(k=>publicCopyFields.has(k));const otherKeys=Object.keys(fields).filter(k=>!publicCopyFields.has(k));$("fieldFeedback").textContent="请先分开提交。对客文案："+copyKeys.map(fieldName).join("、")+"；其他资料："+otherKeys.map(fieldName).join("、")+"。输入仍保留；点击带数字的分区检查，恢复暂不提交的字段。";return;
  }
  if(Object.keys(fields).length>30){$("fieldFeedback").textContent="本次超过30项，请分成两次提交。";return;}
  const reason=$("reason");if(reason.value.trim().length<8){fieldIssue(reason,"请说明修改原因，至少8个字。");return;}

@@ -92,6 +92,7 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#editTitle")).to_have_text("测试成品")
         page.get_by_role("button",name="顾客菜单资料",exact=True).click()
         page.locator('[data-field="产品故事"]').fill("新顾客文案")
+        expect(page.get_by_role("button",name="顾客菜单资料",exact=True)).to_have_text("顾客菜单资料 · 1项")
         page.locator("#upmPreviewButton").click()
         expect(page.locator("#upmPreviewResult")).to_contain_text("新顾客文案")
         assert not submitted
@@ -99,6 +100,9 @@ def test_catalog_operator_workflow(width):
         page.locator('[data-field="配方文字"]').fill("测试混合修改")
         page.locator("#submitEdit").click()
         expect(page.locator("#fieldFeedback")).to_contain_text("请先分开提交")
+        expect(page.locator("#fieldFeedback")).to_contain_text("产品故事")
+        expect(page.locator("#fieldFeedback")).to_contain_text("配方文字")
+        expect(page.get_by_role("button",name="员工制作资料",exact=True)).to_have_text("员工制作资料 · 1项")
         assert not submitted
         page.get_by_role("button",name="顾客菜单资料",exact=True).click()
         page.locator('[data-field="产品故事"]').fill("原故事")

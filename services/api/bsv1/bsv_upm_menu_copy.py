@@ -30,14 +30,44 @@ def preview_item(pages, record_id, changes):
     row["fields"].update(changes)
     item=next((i for i in project_records(rows)["items"] if i["product_id"]==record_id),None)
     if item is None:raise ValueError("no public projection")
-    # Return only preview copy and product title; never return draft private data.
-    return {k:item[k] for k in ("product_id","name","name_en",*OUTPUTS[record_id[0]]) if k in item}
+    # Return only the fields this independent copy channel can actually publish.
+    domain=record_id[0]
+    validate_public_copy(domain,changes,item)
+    result={k:item[k] for k in ("product_id","name","name_en",*OUTPUTS[domain]) if k in item}
+    if domain=="K":
+        summary=bundle_summary(item.get("description"))
+        result["description"]=summary
+        result["flavor"]=summary_flavor(summary)
+    return result
+
+HEADINGS=("商品简介：\n","套餐内容：\n","可选：\n","使用说明：\n")
+def bundle_sections(description):
+    """Only accept the known normalized projection, never guess legacy boundaries."""
+    if not description:return []
+    if not isinstance(description,str):raise ValueError("invalid bundle description")
+    sections=description.split("\n\n")
+    headings=[]
+    for section in sections:
+        heading=next((h for h in HEADINGS if section.startswith(h)),None)
+        if heading is None or heading in headings or not section[len(heading):].strip():
+            raise ValueError("ambiguous bundle description")
+        headings.append(heading)
+    if headings!=sorted(headings,key=HEADINGS.index):raise ValueError("unexpected bundle section order")
+    return sections
 
 def bundle_summary(description):
-    # Keep the actual choices/contents/terms of the currently approved menu.
-    for section in (description or "").split("\n\n"):
-        if section.startswith("商品简介：\n"):return section
-    return ""
+    return next((s for s in bundle_sections(description) if s.startswith(HEADINGS[0])),"")
+
+def summary_flavor(summary):
+    return summary[len(HEADINGS[0]):].split("\n",1)[0][:185] if summary else ""
+
+def validate_public_copy(domain,fields,item):
+    if domain=="C":
+        for field,key in (("产品故事","story"),("对客风味文案","public_flavor")):
+            if field in fields and not item.get(key):
+                raise ValueError("public copy rejected by projection filter")
+    elif "完整商品文案" in fields and not bundle_summary(item.get("description")):
+        raise ValueError("bundle copy must contain a nonempty summary")
 
 def candidate(previous, projected, draft, receipt, active_sha):
     """Build a candidate for exactly one independently approved copy-only edit.
@@ -65,15 +95,16 @@ def candidate(previous, projected, draft, receipt, active_sha):
     if x.get("kind")!=y.get("kind") or x.get("kind")!=("prepared" if domain=="C" else "bundle"):
         raise ValueError("kind mismatch")
     # Copy field projection comes from approved canonical record, not browser input.
+    validate_public_copy(domain,fields,y)
     allowed={output for field in fields for output in FIELD_OUTPUT[field]}
     for key in allowed-{"description"}:
         if key in y:x[key]=y[key]
         elif key=="public_flavor":x.pop(key,None)
     if domain=="K":
         summary=bundle_summary(y.get("description"))
-        prior=x.get("description") or ""
-        rest=[s for s in prior.split("\n\n") if s and not s.startswith("商品简介：\n")]
-        x["description"]="\n\n".join(([summary] if summary else [])+rest)
+        rest=[s for s in bundle_sections(x.get("description")) if not s.startswith(HEADINGS[0])]
+        x["description"]="\n\n".join([summary]+rest)
+        x["flavor"]=summary_flavor(summary)
     # Enforce exact preservation of all non-copy fields, all other products,
     # prices, sale release identity, store list, and top-level metadata.
     before=deepcopy(previous);after=deepcopy(old)
