@@ -41,8 +41,8 @@ async function resolveStoredReceipt(data){
 }
 function errorRecovery(err){
  if(pending&&(err.unknown||err.status>=500)){showRecovery("需要确认本次提交结果","输入已保留。不要重复新建草稿，核对同一次提交即可。",[["核对并继续",sendPending]]);return;}
- if(err.status===401){if(!active){setAccess("denied");openCatalogLogin();}showRecovery("登录已过期","请在个人中心重新登录后回来，保留当前页面，不必重新填写。",pending?[["重新登录后核对提交",sendPending]]:[]);const a=el("a","打开个人中心");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
- if(err.status===403){if(!active){setAccess("denied");openCatalogLogin("请使用原统一身份账号，不是制作中心的独立密码。");}showRecovery("总部权限未通过","使用原公司统一身份登录，核对所属法人和总部商品授权。现有制作中心的独立账号不能代替总部认证。",pending?[["恢复原账号权限后核对",sendPending]]:[["重新核验权限",refresh]]);const a=el("a","打开原统一身份入口");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
+ if(err.status===401){if(!active&&!pending&&!recoveredRequest){setAccess("denied");openCatalogLogin("请登录公司管理账号。");return;}showRecovery("登录已过期","请在个人中心重新登录后回来，保留当前页面，不必重新填写。",pending?[["重新登录后核对提交",sendPending]]:[]);const a=el("a","打开个人中心");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
+ if(err.status===403){if(!active&&!pending&&!recoveredRequest){setAccess("denied");openCatalogLogin("当前身份未获得总部商品权限，请切换管理账号。");return;}showRecovery("总部权限未通过","使用原公司统一身份登录，核对所属法人和总部商品授权。现有制作中心的独立账号不能代替总部认证。",pending?[["恢复原账号权限后核对",sendPending]]:[["重新核验权限",refresh]]);const a=el("a","打开原统一身份入口");a.href="/staff";a.target="_blank";a.rel="noopener noreferrer";$("recoveryActions").append(a);return;}
  if(err.code==="ID_HISTORY_REQUIRED"){showRecovery("系统暂不能分配永久编号","已保留本页输入。需要总部核验历史编号账本；不要手填、猜测或重复创建编号。",[["返回继续编辑",async()=>closeRecovery()]]);return;}
  if(err.code==="STALE_BASELINE"){showRecovery("资料版本已经更新","不会覆盖其他人的修改。当前输入保留，请核对服务器最新值，再决定是否合并。",[["比较最新资料",recoverBaseline]]);return;}
  if(err.code==="PREPARE_BUSY"||err.code==="ALREADY_REVIEWED"||err.code==="REVIEW_REQUIRED"||err.code==="PACKAGE_REQUIRED"){showRecovery("请先核对审批进度","此步骤可能已经处理；从实际审批状态继续。",[["查看审批",async()=>{showPane("approvals");await drafts();closeRecovery();}]]);return;}
@@ -93,27 +93,53 @@ function setAccess(state,data=null){
  $("catalogRoleText").textContent=state==="ready"?("统一身份："+data.actor+" · "+(data.legal_entity||"授权法人")+" · "+(caps.draft?"可维护资料；审核与正式发布按实际权限执行。":"当前账号只能查看授权资料。")):state==="denied"?"制作中心的独立登录并不等于总部授权。请使用原统一身份登录，不要在此页重复录入。":"正在确认真实数据版本及权限。";
  main.classList.toggle("catalog-access-ready",state==="ready");
  $("switchIdentity").hidden=state!=="ready";
- if(state==="ready"){$("catalogLogin").hidden=true;$("catalogPassword").value="";$("catalogLoginMessage").textContent="";}
+ if(state==="ready"){$("catalogLogin").hidden=true;main.classList.remove("catalog-login-only");$("catalogPassword").value="";$("catalogLoginMessage").textContent="";}
 }
-let loginInProgress=false;
+let loginInProgress=false,sessionCheck=0;
+async function identityRequest(path,body){
+ const headers={Accept:"application/json"};
+ if(body!==undefined){headers["Content-Type"]="application/json";headers["X-CSRF-Token"]=csrf();}
+ let response;
+ try{response=await fetch(path,{method:body===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers,signal:AbortSignal.timeout(15000),body:body===undefined?undefined:JSON.stringify(body)});}
+ catch{throw new CatalogError("认证连接未确认，请重新核验身份。",0,"NETWORK");}
+ let data;try{data=await response.json();}catch{throw new CatalogError("认证服务返回异常。",response.status,"INVALID_RESPONSE");}
+ if(!response.ok){const e=data.error||data.detail||{};throw new CatalogError("认证请求未通过。",response.status,e.code||"HTTP_"+response.status);}
+ return data;
+}
+function loginError(err){
+ const code=err.code||"UNKNOWN";
+ const msg=({BAD_CREDENTIALS:"账号或密码未通过原身份系统验证。",INVALID_CREDENTIALS:"账号或密码未通过原身份系统验证。",BAD_ORIGIN:"登录请求来源被服务器拒绝，请联系技术负责人修复认证入口。",CSRF_REJECTED:"登录会话已变化，请重新核验身份。",DB_UNAVAILABLE:"统一身份数据库暂不可用，请勿重复尝试密码。",DISABLED:"当前认证方式未启用，请通过个人中心登录。",NETWORK:"认证连接未确认，请先重新核验身份。",INVALID_RESPONSE:"认证服务响应异常，请联系技术负责人。"})[code]||(err.status===429?"登录过于频繁，请稍后再试。":err.status===401?"账号或密码未通过原身份系统验证。":err.status===403?"认证请求或总部权限被拒绝，请核对当前身份。":"登录服务未完成请求，请联系技术负责人。");
+ return msg+"（"+code+"）";
+}
+async function inspectIdentity(){
+ const seq=++sessionCheck;
+ try{const me=await identityRequest("/api/v1/auth/session");if(seq!==sessionCheck)return;
+ $("catalogCurrentIdentity").textContent=me.linked&&me.tr_code?"当前统一身份："+me.tr_code+"。若不是所需管理账号，请切换。":"已登录，但尚未关联公司人员身份。";
+ }catch(e){if(seq!==sessionCheck)return;$("catalogCurrentIdentity").textContent=e.status===401?"当前未登录统一身份。":"当前身份暂不能核验，请检查连接。";}
+}
 function openCatalogLogin(message=""){
  $("catalogLogin").hidden=false;$("catalogLoginMessage").textContent=message;
- $("catalogUsername").focus({preventScroll:true});$("catalogLogin").scrollIntoView({block:"nearest"});
+ if(!active&&!pending&&!recoveredRequest)document.querySelector(".catalog-main").classList.add("catalog-login-only");
+ void inspectIdentity();
 }
-$("switchIdentity").onclick=()=>{if(!allowDiscard()||hasUnsavedSale()||recoveredRequest)return;openCatalogLogin("登录成功后会重新核验账号及权限。");};
+$("catalogRetry").onclick=run(refresh);
+$("switchIdentity").onclick=()=>{if(!allowDiscard()||hasUnsavedSale()||recoveredRequest||pending||hasUnsaved())return;openCatalogLogin("登录成功后将切换当前浏览器的统一身份。");$("catalogUsername").focus();};
 $("catalogLoginForm").onsubmit=async e=>{
  e.preventDefault();if(loginInProgress)return;
- if(pending||recoveredRequest||hasUnsaved()||hasUnsavedSale()){$("catalogLoginMessage").textContent="先保留并核对当前编辑；不能在未确认的提交期间切换账号。";return;}
- loginInProgress=true;$("catalogLoginSubmit").disabled=true;
+ if(pending||recoveredRequest||hasUnsaved()||hasUnsavedSale()){$("catalogLoginMessage").textContent="请先处理当前未确认提交或编辑，再切换账号。";return;}
+ loginInProgress=true;$("catalogLoginSubmit").disabled=true;$("catalogLoginSubmit").textContent="正在核验…";$("catalogLoginMessage").textContent="";
  try{
   const username=$("catalogUsername").value.trim(),password=$("catalogPassword").value;
-  const res=await fetch("/api/v1/auth/isolated/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({username,password})});
+  await identityRequest("/api/v1/auth/isolated/login",{username,password});
   $("catalogPassword").value="";
-  if(!res.ok){$("catalogLoginMessage").textContent=res.status===404?"当前身份提供方不支持本页密码登录，请使用原身份入口。":res.status===429?"登录过于频繁，请稍后再试。":"登录未通过，请核对原公司账号和密码。";return;}
-  await refresh();
-  if(!active)openCatalogLogin("登录成功，但总部商品数据尚未获得授权。");
- }catch(err){$("catalogPassword").value="";if(err.status===403||err.status===401)errorRecovery(err);$("catalogLoginMessage").textContent=detailError(err);}
- finally{loginInProgress=false;$("catalogLoginSubmit").disabled=false;}
+  const session=await identityRequest("/api/v1/auth/session");
+  if(!session.authenticated||!session.linked||!session.tr_code)throw new CatalogError("登录成功但未关联人员身份。",403,"IDENTITY_NOT_LINKED");
+  try{await refresh();}catch(err){
+   if(err.status===401||err.status===403){setAccess("denied");openCatalogLogin("已登录 "+session.tr_code+"，但当前身份没有总部商品权限。请切换到原管理账号。");}
+   else{setAccess("denied");openCatalogLogin("身份 "+session.tr_code+" 已确认，但商品数据库暂不可用（"+(err.code||"UNKNOWN")+"）。无需重新输入密码。");}
+  }
+ }catch(err){$("catalogPassword").value="";$("catalogLoginMessage").textContent=loginError(err);void inspectIdentity();}
+ finally{loginInProgress=false;$("catalogLoginSubmit").disabled=false;$("catalogLoginSubmit").textContent="登录管理中心";}
 };
 const categories=[["C","现场成品"],["P","预调半成品"],["K","套餐组合"],["M","供货物料"],["R","配方记录"],["Q","门店报价"],["T","门店注册"]];
 let categoryCounts={},entryReadiness={id_ready:false,recalculator_configured:false,release_verified:false};
@@ -138,7 +164,7 @@ async function call(path,method="GET",body=null,raw=false){
 function run(fn){return async e=>{e?.preventDefault();const target=e?.currentTarget;const button=target?.tagName==="BUTTON"?target:target?.tagName==="FORM"?target.querySelector("button:not([type=button])"):null;if(button?.dataset.busy)return;if(button){button.dataset.busy="1";button.setAttribute("aria-busy","true");}try{await fn();}catch(err){say(detailError(err),true);errorRecovery(err);}finally{if(button){delete button.dataset.busy;button.removeAttribute("aria-busy");}}};}
 async function refresh(){
  if(!allowDiscard()||(hasUnsavedSale()&&!confirm("尚有未提交的上下架选择，是否放弃？")))return;
- setAccess("pending");$("saleReason").value="";active="";caps={};entryReadiness={id_ready:false,recalculator_configured:false,release_verified:false};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
+ setAccess("pending");$("catalogLogin").hidden=true;document.querySelector(".catalog-main").classList.remove("catalog-login-only");closeRecovery();$("saleReason").value="";active="";caps={};entryReadiness={id_ready:false,recalculator_configured:false,release_verified:false};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
  $("preview").disabled=true;$("file").disabled=true;$("loadDrafts").disabled=true;$("rollback").querySelector("button").disabled=true;
  const data=await call("/status");active=data.active_sha256;caps=data.capabilities||{};actor=data.actor;setAccess("ready",data);
  $("saleTab").hidden=!caps.sale||!caps.draft;

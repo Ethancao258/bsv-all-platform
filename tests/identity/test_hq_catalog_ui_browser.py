@@ -30,8 +30,13 @@ def test_catalog_operator_workflow(width):
         if path=="/assets/style.css":
             file=ROOT/"apps/staff-center/identity/assets/style.css"
             req.fulfill(status=200,content_type="text/css; charset=utf-8",body=file.read_text());return
+        if path=="/api/v1/auth/session":
+            return respond({"authenticated":True,"linked":True,"tr_code":"TR-FIXTURE" if authorized else "TRA0005"})
         if path=="/api/v1/auth/isolated/login":
-            assert req.request.post_data_json=={"username":"fixture-reviewer","password":"fixture-password"}
+            payload=req.request.post_data_json
+            if payload["password"]=="fixture-origin-error":
+                return respond({"error":{"code":"BAD_ORIGIN","message":"Origin rejected"}},403)
+            assert payload=={"username":"fixture-reviewer","password":"fixture-password"}
             authorized=True
             return respond({"authenticated":True})
         if path.endswith("/status") and not authorized:return respond({"error":{"code":"FORBIDDEN","message":"Not authorized for this action/scope"}},403)
@@ -65,9 +70,15 @@ def test_catalog_operator_workflow(width):
         page.on("dialog",lambda d:d.accept())
         page.route("https://bsv-ux.test/**",route)
         page.goto("https://bsv-ux.test/hq/catalog")
-        expect(page.locator("#catalogRoleTitle")).to_have_text("总部商品权限未通过")
+        expect(page.locator("#catalogCurrentIdentity")).to_contain_text("TRA0005")
         expect(page.locator("#productToolbar")).not_to_be_visible()
+        expect(page.locator("#recovery")).not_to_be_visible()
+        expect(page.locator("#publicationState")).not_to_be_visible()
         page.locator("#catalogUsername").fill("fixture-reviewer")
+        page.locator("#catalogPassword").fill("fixture-origin-error")
+        page.locator("#catalogLoginSubmit").click()
+        expect(page.locator("#catalogLoginMessage")).to_contain_text("BAD_ORIGIN")
+        expect(page.locator("#catalogPassword")).to_have_value("")
         page.locator("#catalogPassword").fill("fixture-password")
         page.locator("#catalogLoginSubmit").click()
         expect(page.locator("#catalogRoleTitle")).to_have_text("管理员模式")
