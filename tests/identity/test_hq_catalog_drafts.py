@@ -127,3 +127,27 @@ def test_request_cancel_races_creation(tmp_path):
         abandoned=pool.submit(m.request_receipt,tmp_path,"ENTITY","TRA0001",body.request_id,abandon=True)
         result=created.result();receipt=abandoned.result()
     assert (result is not None and receipt["status"]=="RECORDED" and len(m.list_drafts(tmp_path,"ENTITY"))==1) or (result is None and receipt["status"]=="ABANDONED" and not m.list_drafts(tmp_path,"ENTITY"))
+
+
+def test_owner_approved_range_and_same_readiness(tmp_path,monkeypatch):
+    import bsv_hq_ids as ids
+    monkeypatch.delenv("BSV_HQ_CATALOG_ID_HISTORY_VERIFIED",raising=False)
+    monkeypatch.setattr(ids,"range_policy",lambda:(900001,999999))
+    assert ids.allocation_readiness(tmp_path)=="OWNER_APPROVED_NEW_RANGE"
+    assert ids.allocate(tmp_path,"C","TRA0001",{"C000001"},history=set())==["C900002"]
+    assert ids.allocate(tmp_path,"C","TRA0002",set(),history=set())==["C900003"]
+    assert ids.allocate(tmp_path,"P","TRA0001",set(),history=set())==["P900002"]
+    with pytest.raises(ValueError):
+        ids.allocate(tmp_path,None,"TRA0001",set(),requested=["M000420"],history=set())
+    with pytest.raises(ValueError):
+        ids.allocate(tmp_path,"R","TRA0001",set(),history={"R999999"})
+    (tmp_path/"verified-legacy-ids.json").write_text("{}")
+    with pytest.raises(ValueError):ids.allocation_readiness(tmp_path)
+
+def test_id_range_requires_explicit_policy():
+    import bsv_hq_ids as ids
+    policy={"status":"APPROVED_NEW_ID_RANGE","legal_entity":"BSV_ALL","start":900001,
+            "end":999999,"domains":"CPMKRQ","approval_ref":"owner-authorized-range","legacy_history_complete":False}
+    assert ids.parse_range_policy(policy)==(900001,999999)
+    for edit in ({"approval_ref":""},{"legacy_history_complete":True},{"start":1},{"legal_entity":"OTHER"}):
+        with pytest.raises(ValueError):ids.parse_range_policy({**policy,**edit})

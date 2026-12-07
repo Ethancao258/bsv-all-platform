@@ -8,16 +8,17 @@ from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parents[2]
 WEB=ROOT/"apps/hq-console/identity"
 SHA="a"*64
-@pytest.mark.parametrize("width",[390,1280])
+@pytest.mark.parametrize("width",[390,800,1280])
 def test_catalog_operator_workflow(width):
     submitted=[]
     sale_available=False
     lost_first=True
+    authorized=False
     product={"id":"C000001","name":"测试成品","fields":{"商品名称":"测试成品","英文名称":"Fixture","配方文字":"原标准","标注售价":"100"}}
     store={"id":"T000001","name":"测试店","fields":{"门店ID":"BSVT"}}
     quote={"id":"Q000001","name":"测试报价","fields":{"报价名称":"测试报价","门店ID":"BSVS","商品ID":"C000001","核准售价":"100","币种":"CNY"}}
     def route(req):
-        nonlocal lost_first
+        nonlocal lost_first,authorized
         from urllib.parse import urlsplit,parse_qs
         url=urlsplit(req.request.url);path=url.path
         def respond(value,status=200):
@@ -29,7 +30,12 @@ def test_catalog_operator_workflow(width):
         if path=="/assets/style.css":
             file=ROOT/"apps/staff-center/identity/assets/style.css"
             req.fulfill(status=200,content_type="text/css; charset=utf-8",body=file.read_text());return
-        if path.endswith("/status"):return respond({"actor":"TR-FIXTURE","active_sha256":SHA,"activation":"PRODUCTION","counts":{"C":1,"T":1,"Q":1},"capabilities":{"draft":True,"review":True,"release":True,"sale":True}})
+        if path=="/api/v1/auth/isolated/login":
+            assert req.request.post_data_json=={"username":"fixture-reviewer","password":"fixture-password"}
+            authorized=True
+            return respond({"authenticated":True})
+        if path.endswith("/status") and not authorized:return respond({"error":{"code":"FORBIDDEN","message":"Not authorized for this action/scope"}},403)
+        if path.endswith("/status"):return respond({"actor":"TR-FIXTURE","active_sha256":SHA,"activation":"PRODUCTION","entry_readiness":{"id_ready":True,"recalculator_configured":True,"release_verified":False},"counts":{"C":1,"T":1,"Q":1},"capabilities":{"draft":True,"review":True,"release":True,"sale":True}})
         if path.endswith("/records"):
             domain=parse_qs(url.query).get("domain",["C"])[0]
             items={"C":[product],"T":[store],"Q":[quote]}.get(domain,[])
@@ -48,7 +54,7 @@ def test_catalog_operator_workflow(width):
                     assert payload==submitted[-1]
                 else:
                     submitted.append(payload)
-                return respond({"id":"test-draft-"+str(len(submitted))})
+                return respond({"id":"test-draft-"+str(len(submitted)),**({"record_id":"C000002"} if payload["kind"]=="create" else {})})
             return respond({"items":[]})
         return req.fulfill(status=404,body="")
     with sync_playwright() as p:
@@ -59,12 +65,19 @@ def test_catalog_operator_workflow(width):
         page.on("dialog",lambda d:d.accept())
         page.route("https://bsv-ux.test/**",route)
         page.goto("https://bsv-ux.test/hq/catalog")
+        expect(page.locator("#catalogRoleTitle")).to_have_text("总部商品权限未通过")
+        expect(page.locator("#productToolbar")).not_to_be_visible()
+        page.locator("#catalogUsername").fill("fixture-reviewer")
+        page.locator("#catalogPassword").fill("fixture-password")
+        page.locator("#catalogLoginSubmit").click()
+        expect(page.locator("#catalogRoleTitle")).to_have_text("管理员模式")
         expect(page.locator("#records")).to_contain_text("测试成品")
         expect(page.locator("#saleState")).to_contain_text("测试销售错误")
         page.locator("#records button").click()
         expect(page.locator("#editTitle")).to_have_text("测试成品")
         page.get_by_role("button",name="制作标准",exact=True).click()
         page.locator('[data-field="配方文字"]').fill("")
+        page.locator("#reasonPanel").evaluate("(el)=>el.open=true")
         page.locator("#reason").fill("本次测试修改制作标准")
         page.locator("#submitEdit").click()
         expect(page.locator('[data-field="配方文字"]')).to_have_attribute("aria-invalid","true")
@@ -89,6 +102,7 @@ def test_catalog_operator_workflow(width):
         ref.get_by_role("button",name="查找").click()
         ref.get_by_role("button",name="测试店 · BSVT").click()
         expect(page.locator('[data-field="门店ID"]')).to_have_value("BSVT")
+        page.locator("#reasonPanel").evaluate("(el)=>el.open=true")
         page.locator("#reason").fill("本次测试调整门店报价")
         page.locator("#submitEdit").click()
         page.locator("#editReviewConfirm").click()
@@ -105,6 +119,19 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#notice")).to_contain_text("test-draft-3")
         assert submitted[-1]["fields"]=={"C000001":"LIST"}
         assert submitted[-1]["baseline_sha256"]==SHA
+        page.get_by_role("button",name="商品与套餐",exact=True).click()
+        page.locator("#domain").select_option("C")
+        expect(page.locator("#records")).to_contain_text("测试成品")
+        page.locator("#newBtn").click()
+        expect(page.locator("#autoIdNote")).to_be_visible()
+        expect(page.locator("#record")).not_to_be_visible()
+        expect(page.locator(".catalog-list")).not_to_be_visible()
+        page.locator('[data-field="商品名称"]').fill("测试新增商品")
+        page.locator("#submitEdit").click()
+        page.locator("#editReviewConfirm").click()
+        expect(page.locator("#notice")).to_contain_text("系统分配永久编号：C000002")
+        assert submitted[-1]["kind"]=="create" and submitted[-1]["record_id"]==""
+        assert submitted[-1]["fields"]=={"商品名称":"测试新增商品"}
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
         assert not errors
         browser.close()
