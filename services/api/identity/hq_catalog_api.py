@@ -63,6 +63,15 @@ class Draft(BaseModel):
     request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     expected_actor: str | None = Field(default=None,max_length=80)
 
+class ProductPhotoUpload(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    baseline_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    record_id: str = Field(pattern=r"^C[0-9]{6}$")
+    reason: str = Field(min_length=8,max_length=500)
+    content_base64: str = Field(max_length=3733336)
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    expected_actor: str = Field(max_length=80)
+
 class MenuCopyPreview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     baseline_sha256: str
@@ -352,6 +361,10 @@ def review_draft(root, key, entity, actor, body, active):
             fail("ALREADY_REVIEWED", "草稿已经审核。")
         if data["baseline_sha256"] != active:
             fail("STALE_BASELINE", "活动版本已变更，须重新预览。")
+        if body.decision=="approve" and data.get("managed_photo"):
+            from bsv_product_media import draft_bytes
+            try:draft_bytes(root,data)
+            except (ValueError,OSError):fail("PHOTO_UNAVAILABLE","审核图片无法核验，请勿批准。",409)
         data.update(status="REVIEWED_NOT_PUBLISHED" if body.decision=="approve" else "REJECTED",
                     reviewed_by=actor, reviewed_at=now(), review_reason=body.reason)
         save_json(file, data)
@@ -424,6 +437,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 "counts":{k[0]:len(v) for k,v in rows.items()},
                 "entry_readiness":entry_readiness(path),
                 "capabilities":{**{k:can_action(request,entity,a) and can_action(request,entity,"hq.catalog.confidential") for k,a in ACTIONS.items() if k!="read"}, "sale":os.getenv("BSV_APP_ENV")=="production" and can_action(request,entity,"hq.catalog.sale")},
+                "product_photo_ready":__import__("bsv_product_media").readiness(),
                 "activation":("PRODUCTION" if os.getenv("BSV_APP_ENV")=="production" else "ISOLATED_RAW_ONLY")}
 
     @app.get("/api/v1/hq/catalog/records", include_in_schema=False)
@@ -440,6 +454,58 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         data = [x for x in data if any(q in str(value or "").casefold() for value in
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
+
+    @app.post("/api/v1/hq/catalog/product-photo", include_in_schema=False)
+    async def product_photo(request: Request):
+        entity,tr=await run_in_threadpool(actor,request,"draft")
+        if request.headers.get("content-type","").split(";")[0]!="application/json":
+            fail("PHOTO_FORMAT","请使用商品图片上传入口。",415)
+        content=bytearray()
+        async for chunk in request.stream():
+            if len(content)+len(chunk)>3800000:fail("PHOTO_SIZE","请选择2.8MB以内图片。",413)
+            content.extend(chunk)
+        from pydantic import ValidationError
+        try:body=ProductPhotoUpload.model_validate_json(bytes(content))
+        except ValidationError:fail("PHOTO_FORMAT","请核对图片、商品及修改理由。",422)
+        if body.expected_actor!=tr:fail("ACTOR_CHANGED","请使用原账号提交。",403)
+        if len(body.reason.strip())<8:fail("REASON_REQUIRED","请填写实际图片修改理由。",422)
+        def submit():
+            from bsv_product_media import configuration,checked_upload,eligible,stage
+            root=private_root()
+            def build():
+                path,digest=active_source()
+                if digest!=body.baseline_sha256:fail("STALE_BASELINE","商品资料已更新，请刷新后重新核对。")
+                try:
+                    row=eligible(rows_for(path),body.record_id)
+                    _,scanner=configuration()
+                    if "成品图文件名" not in registered_fields("C",True):raise ValueError("图片字段未登记")
+                    photo=stage(root,checked_upload(body.content_base64,root,scanner))
+                    if row["fields"].get("成品图文件名")==photo["filename"]:raise ValueError("该图片已正式关联")
+                except (ValueError,OSError,ImportError) as exc:
+                    fail("PHOTO_ADMISSION_BLOCKED","图片未提交：请核对图片格式、大小、正式审核状态及服务器图片配置。",422)
+                return {"kind":"edit","domain":"C","record_id":body.record_id,"baseline_sha256":digest,
+                        "fields":{"成品图文件名":photo["filename"]},"reason":body.reason,"managed_photo":photo}
+            return create_idempotent_draft(root,entity,tr,body,build)
+        return await run_in_threadpool(submit)
+
+    @app.get("/api/v1/hq/catalog/drafts/{key}/photo", include_in_schema=False)
+    def photo_preview(request:Request,key:str):
+        from domains.workforce.identity.core import DomainError
+        from fastapi.responses import Response
+        from bsv_product_media import draft_bytes
+        try:entity,tr=actor(request,"review")
+        except DomainError as exc:
+            if exc.status!=403:raise
+            entity,tr=actor(request,"draft")
+        root=private_root()
+        if not DRAFT_ID.fullmatch(key):fail("NOT_FOUND","未找到图片审核记录。",404)
+        path=root/(key+".json")
+        if path.is_symlink() or not path.is_file():fail("NOT_FOUND","未找到图片审核记录。",404)
+        data=json.loads(path.read_text(encoding="utf-8"))
+        if data.get("legal_entity")!=entity or not data.get("managed_photo"):fail("NOT_FOUND","未找到图片审核记录。",404)
+        try:raw=draft_bytes(root,data)
+        except (ValueError,OSError):fail("PHOTO_UNAVAILABLE","暂存图片无法核验。",409)
+        return Response(raw,media_type="image/jpeg",headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
 
     @app.post("/api/v1/hq/catalog/menu-copy-preview", include_in_schema=False)
     def menu_copy_preview(request: Request, body: MenuCopyPreview):
