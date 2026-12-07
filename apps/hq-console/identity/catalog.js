@@ -9,7 +9,8 @@ let pending=null,reviewPayload=null,activeGroup="";
 const requiredNames={C:"商品名称",K:"套餐名称",P:"半成品名称",M:"物料名称",R:"记录名称",Q:"报价名称"};
 const requiredExtra={R:["出品关联ID","投入物料ID","投料数量","投料单位"],Q:["商品ID","门店ID","核准售价","币种"]};
 const hints={"商品名称":"填写员工日常查找时使用的中文名称。","套餐名称":"填写容易辨认的套餐名称。","半成品名称":"填写标签上的预调或半成品名称。","物料名称":"填写采购或库房可识别的物料名称。","英文名称":"如有正式英文名请填写；不确定时不要猜测。","配方文字":"逐行写明实际原料、用量及单位，例如：某原料 30 ml。示例不是营业配方。","完整制作步骤":"按实际操作顺序分行填写；包含杯具、加冰、制作、装饰及出品检查。","标注售价":"人民币金额，例如 98.50。保存资料不会自动改变门店在售价格。","核准售价":"只填写已经明确核准的人民币金额。","出品关联ID":"搜索并选择这条配方用于制作的成品或半成品。","投入物料ID":"搜索并选择已有物料，不需要填写编号。","商品ID":"通过名称查找要设置报价的商品。","门店ID":"选择实际适用门店。","投料数量":"填写实际数量，单位在下一项选择或填写。","投料单位":"填写与实际配方相符的计量单位，例如 ml、g、个。","过敏原":"填写已核实的过敏原信息；不确定时不要写无。","保质期":"依据实际核验的保存期限填写，不要估计。","储存条件":"填写实际存放条件，例如冷藏要求；以公司确认标准为准。"};
-function fieldHint(k){return hints[k]||(/图片|链接/.test(k)?"填写已核实的资料地址；不清楚可暂不填写。":/说明|注意/.test(k)?"填写实际情况与需要提醒同事的事项。":"按实际业务资料填写；不确定的非必填项可暂留空。");}
+const specificHints={"产品故事":"写给客人看的介绍；不要包含内部配方、成本或员工操作。","风味描述":"用客人熟悉的味道说明，例如清爽、酸甜、果香。","展示风味说明":"酒单优先显示这项风味；已有此项时修改普通风味可能不改变酒单。","风味标签":"填写真实主要风味，不写未经确认的宣传承诺。","完整商品文案":"只改商品简介；原套餐内容、可选项及购买须知保持不变。","套餐包含内容":"实际交付给顾客的内容；修改需单独销售核准，参考资料不等于已上架。","成品图文件名":"当前只核对原图关联；未接通正式图片发布前不允许手填替换。","制作时长（秒）":"填写核对过的实际时长，单位秒；例如30，不填写单位文字。","酒精属性":"按实际产品确认含酒精或无酒精，不确定不要修改。","销售系列":"影响产品所属系列；在售商品需重新核准才能同步销售端。"};
+function fieldHint(k){return specificHints[k]||hints[k]||(/图片|链接/.test(k)?"填写已核实的资料标识；不清楚可暂不填写。":/说明|注意/.test(k)?"填写实际情况与需要提醒同事的事项。":"按实际业务资料填写；不确定的非必填项可暂留空。");}
 class CatalogError extends Error{constructor(message,status=0,code="",unknown=false){super(message);this.status=status;this.code=code;this.unknown=unknown;}}
 function fieldName(k){return ({出品关联ID:"关联出品",投入物料ID:"投入物料",商品ID:"关联商品",门店ID:"适用门店"})[k]||k;}
 function showGroup(title){activeGroup=title;for(const x of $("fields").querySelectorAll(".catalog-field-group"))x.hidden=x.dataset.group!==title;for(const b of $("editSections").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.group===title));updateUpmGuide();}
@@ -155,7 +156,7 @@ function syncCategory(){for(const btn of $("categoryTiles").children)btn.setAttr
 const kindLabels={edit:"修改资料",create:"新增资料",excel:"Excel批量修改",retire:"退役申请",rollback:"版本恢复",sale:"商品上下架"};
 const csrf=()=>decodeURIComponent((document.cookie.split("; ").find(x=>x.startsWith("bsv_csrf="))||"").split("=").slice(1).join("="));
 function say(s,error=false){$("notice").textContent=s;$("notice").className=error?"error":"";}
-function el(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;}
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
 async function call(path,method="GET",body=null,raw=false){
  const headers={Accept:"application/json"};
  if(method!=="GET"){headers["X-CSRF-Token"]=csrf();headers["Content-Type"]=raw?"application/octet-stream":"application/json";}
@@ -208,6 +209,7 @@ function groupFor(k){return groups.find(([_,pattern])=>pattern.test(k))[0];}
 function updateUpmGuide(){
  const domain=$("domain").value,selectedGroup=activeGroup;
  $("upmGuide").hidden=!selected||!["C","K","P"].includes(domain);
+ $("upmGroupTitle").textContent=({"公共信息":"修改商品的基本信息","员工制作资料":"调整同事实际制作方法","顾客菜单资料":"修改顾客能看到的介绍","套餐组成":"核对套餐实际包含什么","销售与供应":"核对价格、销售与供货资料","其他资料":"维护其他登记资料"})[selectedGroup]||"选择你要修改的内容";
  $("upmGroupHelp").textContent=selectedGroup==="顾客菜单资料"?"只写顾客能看到的介绍与实际风味，不要填写用量、采购成本或内部操作。请单独提交文案；套餐仅可改简介，套餐内容、可选项及购买须知请保留原文。资料审核后，还需独立菜单发布。":selectedGroup==="员工制作资料"?"此处是原商品资料字段。正式结构化制作标准和预调替代做法请使用下方制作维护入口；不要在两处重复录入。":selectedGroup==="公共信息"?"名称、分类和成品图片标识关联同一个产品。修改可能影响多个业务端；图片上传暂未开放。":"当前分区沿用原有业务权限及审核流程。";
  $("upmPreview").hidden=!selected||$("kind").value!=="edit"||!["C","K"].includes(domain)||selectedGroup!=="顾客菜单资料";
 }
@@ -260,8 +262,8 @@ function renderEdit(){
   const sections=new Map();
   for(const [k,v] of entries){if(forbidden.has(k)&&!allowedFields.includes(k)&&domain!=="T")continue;const title=groupFor(k);if(!sections.has(title)){const fieldset=el("fieldset");fieldset.className="catalog-field-group";fieldset.dataset.group=title;fieldset.append(el("legend",title));sections.set(title,fieldset);}
    const section=sections.get(title),label=el("label",fieldName(k));
-   if(!editable||!allowedFields.includes(k)){const value=el("p",String(v??"未填写"));value.className="catalog-read-value";section.append(el("strong",k),value);continue;}
-   const long=/配方|步骤|文案|故事|说明|内容|条件/.test(k),input=el(long?"textarea":"input");if(long)input.rows=4;else input.type="text";input.maxLength=4000;input.dataset.field=k;input.value=v??"";input.dataset.original=input.value;input.id="field-"+k;label.htmlFor=input.id;const required=kind==="create"&&[requiredNames[domain],...(requiredExtra[domain]||[])].includes(k);if(required){label.append(el("span"," 必填","catalog-required"));input.setAttribute("aria-required","true");}const hint=el("small",fieldHint(k));hint.className="catalog-field-hint";hint.id="hint-"+k;label.append(hint);input.setAttribute("aria-describedby",hint.id);if(/售价|投料数量/.test(k))input.inputMode="decimal";
+   if(!editable||!allowedFields.includes(k)||k==="成品图文件名"){const value=el("p",String(v??"未填写"));value.className="catalog-read-value";section.append(el("strong",k),value,el("small",k==="成品图文件名"?specificHints[k]:"当前为只读资料，无需填写。","catalog-field-hint"));continue;}
+   const long=/配方|步骤|文案|故事|说明|内容|条件/.test(k),input=el(long?"textarea":"input");if(long)input.rows=4;else input.type="text";input.maxLength=4000;input.dataset.field=k;input.value=v??"";input.dataset.original=input.value;input.id="field-"+k;label.htmlFor=input.id;const required=kind==="create"&&[requiredNames[domain],...(requiredExtra[domain]||[])].includes(k);if(required){label.append(el("span"," 必填","catalog-required"));input.setAttribute("aria-required","true");}const hint=el("small",fieldHint(k));hint.className="catalog-field-hint";hint.id="hint-"+k;label.append(hint);input.setAttribute("aria-label",fieldName(k));input.setAttribute("aria-describedby",hint.id);if(/售价|投料数量/.test(k))input.inputMode="decimal";
    const domains=referenceDomains(domain,k);if(domains)section.append(makeReference(label,input,domains));else{label.append(input);section.append(label);}
   }
   for(const [title] of groups)if(sections.has(title)){const b=el("button",title);b.type="button";b.dataset.group=title;b.className="secondary";b.onclick=()=>showGroup(title);$("editSections").append(b);$("fields").append(sections.get(title));}
@@ -277,7 +279,7 @@ async function draft(){
  const inputs=[...$("fields").querySelectorAll("[data-field]")],get=k=>inputs.find(x=>x.dataset.field===k);
  if(kind==="create")for(const k of [requiredNames[domain],...(requiredExtra[domain]||[])]){const x=get(k);if(!x)throw Error("当前模板未开放必填项："+fieldName(k));if(!x.value.trim()){fieldIssue(x,"请先填写或选择"+fieldName(k)+"。");return;}}
  for(const x of inputs){const k=x.dataset.field,changed=x.value!==x.dataset.original;if(kind!=="create"&&changed&&!x.value.trim()){fieldIssue(x,"此项暂不能清空。请填新内容或恢复原值。");return;}
- if(x.value.trim()&&(kind==="create"||changed)){if(/^(标注售价|核准售价)$/.test(k)&&(!/^\d+(\.\d{1,2})?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零、最多两位小数的人民币金额，例如 98.50。");return;}if(k==="投料数量"&&(!/^\d+(\.\d+)?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零的实际用量，例如 30。");return;}fields[k]=x.value;}}
+ if(x.value.trim()&&(kind==="create"||changed)){if(/^(标注售价|核准售价)$/.test(k)&&(!/^\d+(\.\d{1,2})?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零、最多两位小数的人民币金额，例如 98.50。");return;}if(k==="投料数量"&&(!/^\d+(\.\d+)?$/.test(x.value.trim())||Number(x.value)<=0)){fieldIssue(x,"请输入大于零的实际用量，例如 30。");return;}if(k==="制作时长（秒）"&&(!/^\d+$/.test(x.value.trim())||!Number.isSafeInteger(Number(x.value)))){fieldIssue(x,"请输入非负整数秒，例如 30。");return;}fields[k]=x.value;}}
  if(kind==="edit"&&!Object.keys(fields).length){$("fieldFeedback").textContent="尚未修改，请先调整需要变更的内容。";return;}
  if(kind==="edit"&&["C","K"].includes(domain)&&Object.keys(fields).some(k=>publicCopyFields.has(k))&&Object.keys(fields).some(k=>!publicCopyFields.has(k))){
   const copyKeys=Object.keys(fields).filter(k=>publicCopyFields.has(k));const otherKeys=Object.keys(fields).filter(k=>!publicCopyFields.has(k));$("fieldFeedback").textContent="请先分开提交。对客文案："+copyKeys.map(fieldName).join("、")+"；其他资料："+otherKeys.map(fieldName).join("、")+"。输入仍保留；点击带数字的分区检查，恢复暂不提交的字段。";return;
