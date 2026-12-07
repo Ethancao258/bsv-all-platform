@@ -25,3 +25,23 @@
 .knowledge-ingredient{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 12px}.knowledge-ingredient span{max-width:none}.knowledge-ingredient small{grid-column:1/-1;font-size:16px;line-height:1.5;color:#594f43;overflow-wrap:anywhere}
 
 .knowledge-guide{border:1px solid #c8bba5;border-radius:9px;background:#fffdf9;padding:12px;margin:8px 0}.knowledge-guide strong{display:block;font-size:19px;line-height:1.4}.knowledge-guide small,.knowledge-help{display:block;color:#594f43;font-size:14px;line-height:1.55;margin:5px 0 9px;overflow-wrap:anywhere}.knowledge-app button:focus-visible,.knowledge-app input:focus-visible,.knowledge-app select:focus-visible{outline:3px solid #806c35;outline-offset:2px}
+
+/* Operator polish: warm-neutral surfaces, dark BSV teal for selection, amber for caution; text always carries meaning. */
+.knowledge-app{--ks-ink:#182d29;--ks-muted:#435851;--ks-line:#b9cbc3;--ks-main:#20594a;--ks-paper:#fffdf8;color:var(--ks-ink);max-width:900px}
+.knowledge-app .knowledge-guide,.knowledge-app .knowledge-context,.knowledge-app .knowledge-block,.knowledge-app .knowledge-status{background:var(--ks-paper);border-color:var(--ks-line);border-radius:12px}
+.knowledge-app .knowledge-current-store{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#e5f0e9;border:1px solid #91b6a7;border-left:5px solid var(--ks-main);border-radius:10px;padding:9px 12px;margin:10px 0;box-shadow:0 3px 8px #182d2912}
+.knowledge-app .knowledge-current-store .knowledge-scope-banner{background:transparent;border:0;margin:0;padding:0;min-width:0}
+.knowledge-app .knowledge-current-store button{flex-shrink:0;width:auto;min-height:48px;background:#fffdf8;color:var(--ks-main);border:1px solid var(--ks-main);padding:8px 12px}
+.knowledge-scope-banner{border-left:4px solid var(--ks-main);background:#e5f0e9;padding:10px 12px;border-radius:6px;margin:8px 0 12px;overflow-wrap:anywhere}
+.knowledge-scope-banner strong{display:block;font-size:18px;line-height:1.45}.knowledge-scope-banner small{display:block;font-size:14px;line-height:1.5;color:var(--ks-muted);margin-top:3px}
+.knowledge-store-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.knowledge-store-choices button,.knowledge-app .knowledge-tabs button{min-height:48px;border:1px solid var(--ks-line);background:var(--ks-paper);color:var(--ks-ink);width:auto}
+.knowledge-store-choices button[aria-pressed=true],.knowledge-app .knowledge-tabs button[aria-pressed=true]{background:var(--ks-main);color:#fff;border-color:var(--ks-main);font-weight:700}
+.knowledge-app #knowledgeStore{width:100%;margin:6px 0 0}.knowledge-app .knowledge-help,.knowledge-guide small{color:var(--ks-muted);font-size:14px}
+.knowledge-app .knowledge-result{border-color:var(--ks-line);color:var(--ks-ink);background:var(--ks-paper)}.knowledge-app .knowledge-result small{font-size:14px;color:var(--ks-muted)}
+.knowledge-app .knowledge-alert{background:#fff0d6;border-left-color:#995400;color:#51330c}.knowledge-app button:focus-visible,.knowledge-app input:focus-visible,.knowledge-app select:focus-visible{outline:3px solid #20594a;outline-offset:3px}
+.knowledge-app .knowledge-ingredient strong,.knowledge-app .knowledge-ingredient span{font-size:19px}.knowledge-app .knowledge-ingredient span{font-weight:700;font-variant-numeric:tabular-nums}
+.knowledge-app .knowledge-steps li{border-bottom:1px solid #d9e1da;margin:0 0 4px;padding:12px 4px}.knowledge-app .knowledge-steps li:last-child{border-bottom:0}
+.knowledge-app .knowledge-detail h2,.knowledge-app .knowledge-context{scroll-margin-top:100px}
+@media(max-width:420px){.knowledge-app .knowledge-current-store .knowledge-scope-banner small{font-size:14px}.knowledge-app .knowledge-current-store{gap:6px;padding:8px}.knowledge-app .knowledge-current-store button{padding:8px}.knowledge-app .knowledge-results{grid-template-columns:1fr}.knowledge-app .knowledge-current-store strong{font-size:17px}}
+@media(max-height:440px){.knowledge-app .knowledge-current-store{position:static}}
+@media(prefers-reduced-motion:reduce){.knowledge-app *{scroll-behavior:auto!important;transition:none!important}}

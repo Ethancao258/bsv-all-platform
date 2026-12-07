@@ -94,7 +94,7 @@ function setAccess(state,data=null){
  const main=document.querySelector(".catalog-main");
  main.classList.toggle("catalog-access-pending",state!=="ready");
  $("catalogRoleTitle").textContent=state==="ready"?(caps.draft?"管理员模式":"总部只读模式"):state==="denied"?"总部商品权限未通过":"正在核验总部权限";
- $("catalogRoleText").textContent=state==="ready"?("统一身份："+data.actor+" · "+(data.legal_entity||"授权法人")+" · "+(caps.draft?"可维护资料；审核与正式发布按实际权限执行。":"当前账号只能查看授权资料。")):state==="denied"?"制作中心的独立登录并不等于总部授权。请使用原统一身份登录，不要在此页重复录入。":"正在确认真实数据版本及权限。";
+ $("catalogRoleText").textContent=state==="ready"?("当前操作人员编号："+data.actor+" · "+(data.legal_entity||"授权法人")+" · "+(caps.draft?"业务角色：总部商品维护。审核与正式发布按实际授权执行。":"业务角色：总部资料查询。")):state==="denied"?"制作中心的独立登录并不等于总部授权。请使用原统一身份登录，不要在此页重复录入。":"正在确认真实数据版本及权限。";
  main.classList.toggle("catalog-access-ready",state==="ready");
  $("switchIdentity").hidden=state!=="ready";
  if(state==="ready"){$("catalogLogin").hidden=true;main.classList.remove("catalog-login-only");$("catalogPassword").value="";$("catalogLoginMessage").textContent="";}
