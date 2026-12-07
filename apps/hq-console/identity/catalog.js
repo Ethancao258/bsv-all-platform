@@ -174,7 +174,7 @@ async function refresh(){
  setAccess("pending");$("catalogLogin").hidden=true;document.querySelector(".catalog-main").classList.remove("catalog-login-only");closeRecovery();$("saleReason").value="";active="";caps={};entryReadiness={id_ready:false,recalculator_configured:false,release_verified:false};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
  $("preview").disabled=true;$("file").disabled=true;$("loadDrafts").disabled=true;$("rollback").querySelector("button").disabled=true;
  const data=await call("/status");active=data.active_sha256;caps=data.capabilities||{};productPhotoReady=data.product_photo_ready===true;actor=data.actor;setAccess("ready",data);
- $("saleTab").hidden=!caps.sale||!caps.draft;
+ $("saleTab").hidden=!caps.sale||!caps.draft;$("mediaAuditBtn").hidden=!caps.draft;
  $("preview").disabled=!caps.draft;$("file").disabled=!caps.draft;$("rollback").querySelector("button").disabled=!caps.draft;
  $("loadDrafts").disabled=!caps.draft&&!caps.review;
  $("source").textContent="活动版本："+active+" · 当前管理者："+data.actor;
@@ -244,6 +244,24 @@ function makeReference(label,input,domains){
  btn.onclick=run(find);search.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();run(find)();}};
  box.append(select,search,btn,out);label.append(input);const wrapper=el("div");wrapper.append(label,box);return wrapper;
 }
+$("mediaAuditClose").onclick=()=>$("mediaAuditDialog").close();
+$("mediaAuditBtn").onclick=run(async()=>{
+ if(pending||recoveredRequest||window.BSVKnowledgeManager?.hasPending())throw Error("请先核对正在提交的资料。");
+ const out=$("mediaAuditResult"),dialog=$("mediaAuditDialog");out.textContent="正在核对当前正式资料及图片…";dialog.showModal();
+ try{
+  const result=await call("/product-media-audit");
+  if(!dialog.open)return;
+  const labels={NO_IMAGE:"未登记图片",REVIEW_REQUIRED:"图片待审核",FILE_MISSING_OR_INVALID:"已核准但文件缺失或无效",MANAGED_VERIFIED:"正式托管图片已核验",LEGACY_AVAILABLE:"原有图片可读取"};
+  out.replaceChildren(el("p","本次核对 "+result.total+" 款现场成品。"+(result.upload_configured?"已配置图片维护；上传仍须安全检查。":"尚未配置正式图片上传。")));
+  for(const [key,count] of Object.entries(result.counts))out.append(el("p",(labels[key]||"状态待核对")+"："+count));
+  const select=el("select");select.setAttribute("aria-label","筛选图片状态");for(const [key,label] of [["ISSUES","只看待处理"],["ALL","全部"],...Object.entries(labels)]){const o=el("option",label);o.value=key;select.append(o);}
+  const list=el("div",undefined,"catalog-media-audit-list");
+  function render(){list.replaceChildren();const items=result.items.filter(x=>select.value==="ALL"||select.value==="ISSUES"&&(!["MANAGED_VERIFIED","LEGACY_AVAILABLE"].includes(x.state)||!x.replacement_eligible)||x.state===select.value);
+   for(const x of items){const row=el("article",undefined,"catalog-entry");row.append(el("strong",x.name),el("p",x.product_id+" · "+(labels[x.state]||"待核对")));if(x.has_asset_id&&!x.replacement_eligible)row.append(el("small","原素材ID关联尚待核实，不允许直接更换。","catalog-field-hint"));list.append(row);}
+   if(!items.length)list.append(el("p","当前筛选没有记录。"));}
+  select.onchange=render;out.append(select,list);render();
+ }catch(e){if(dialog.open)out.textContent=detailError(e);}
+});
 function photoEditor(section,row){
  const box=el("div",undefined,"catalog-photo-editor");box.append(el("strong","更换正式出品图"),el("small","选择真实成品照片。图片先进入独立审核，批准发布后才关联中央商品；顾客菜单需另行正式发布。","catalog-field-hint"));
  if(!productPhotoReady){box.append(el("p","图片维护尚未接通正式存储及安全扫描，请联系总部。","small"));section.append(box);return;}

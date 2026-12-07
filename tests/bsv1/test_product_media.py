@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"services/api/bsv1"))
-from bsv_product_media import stage,draft_bytes,eligible,filename,normalize
+from bsv_product_media import stage,draft_bytes,eligible,filename,normalize,replacement_eligible
 
 class ProductMediaTest(unittest.TestCase):
     def test_immutable_stage_and_exact_link(self):
@@ -24,6 +24,14 @@ class ProductMediaTest(unittest.TestCase):
         rows["C_现场成品"][0]["fields"]["二次图审核状态"]="待审核"
         with self.assertRaises(ValueError):eligible(rows,"C000001")
         with self.assertRaises(ValueError):filename("../bad")
+    def test_unknown_existing_asset_id_blocks_replacement(self):
+        from unittest.mock import patch
+        rows={"C_现场成品":[{"id":"C000001","fields":{"二次图审核状态":"已核准","图片素材ID":"legacy-asset"}}]}
+        with patch.dict("os.environ",{"BSV_PRODUCT_MEDIA_EXISTING_ASSET_ID_MODE":""}):
+            self.assertEqual(eligible(rows,"C000001")["id"],"C000001")
+            with self.assertRaises(ValueError):replacement_eligible(rows,"C000001")
+        with patch.dict("os.environ",{"BSV_PRODUCT_MEDIA_EXISTING_ASSET_ID_MODE":"STABLE_LOGICAL_VERIFIED"}):
+            self.assertEqual(replacement_eligible(rows,"C000001")["id"],"C000001")
     def test_decode_and_remove_metadata(self):
         try:from PIL import Image
         except ImportError:self.skipTest("Pillow optional dependency not installed")

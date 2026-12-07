@@ -455,6 +455,16 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
 
+    @app.get("/api/v1/hq/catalog/product-media-audit", include_in_schema=False)
+    def product_media_audit(request:Request):
+        actor(request,"draft")
+        from bsv_product_media import inventory,readiness
+        path,digest=active_source()
+        result=inventory(rows_for(path))
+        _,after=active_source()
+        if after!=digest:fail("STALE_BASELINE","盘点期间商品资料更新，请重新核对。")
+        return {**result,"source_sha256":digest,"upload_configured":readiness(),"status":"ACTIVE_SOURCE_READ_ONLY"}
+
     @app.get("/api/v1/hq/catalog/product-photo/{product}/current", include_in_schema=False)
     def current_product_photo(request:Request,product:str):
         actor(request,"draft")
@@ -488,13 +498,13 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         if body.expected_actor!=tr:fail("ACTOR_CHANGED","请使用原账号提交。",403)
         if len(body.reason.strip())<8:fail("REASON_REQUIRED","请填写实际图片修改理由。",422)
         def submit():
-            from bsv_product_media import configuration,checked_upload,eligible,stage
+            from bsv_product_media import configuration,checked_upload,replacement_eligible,stage
             root=private_root()
             def build():
                 path,digest=active_source()
                 if digest!=body.baseline_sha256:fail("STALE_BASELINE","商品资料已更新，请刷新后重新核对。")
                 try:
-                    row=eligible(rows_for(path),body.record_id)
+                    row=replacement_eligible(rows_for(path),body.record_id)
                     _,scanner=configuration()
                     if "成品图文件名" not in registered_fields("C",True):raise ValueError("图片字段未登记")
                     photo=stage(root,checked_upload(body.content_base64,root,scanner))

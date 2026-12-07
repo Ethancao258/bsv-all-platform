@@ -151,15 +151,22 @@ def _media_file(product_id, filename):
  legacy_root=Path(__file__).resolve().parent/'resources'/'product_images'
  configured=os.environ.get('BSV_PRODUCT_MEDIA_ROOT','/var/lib/bsv-all/media/products').strip()
  persistent_root=Path(configured).expanduser() if configured else Path('/var/lib/bsv-all/media/products')
- candidates=[persistent_root/fixed/name,legacy_root/fixed/name,legacy_root/name]
+ managed=re.fullmatch(r"upm-([a-f0-9]{64})\.jpg",name)
+ if managed and not fixed:return None
+ candidates=[persistent_root/fixed/name] if managed else [persistent_root/fixed/name,legacy_root/fixed/name,legacy_root/name]
  for file in candidates:
   try:
    root=file.parents[1] if file.parent.name==fixed else file.parent
    if root.is_symlink() or file.parent.is_symlink() or file.is_symlink() or not file.is_file():continue
    resolved=file.resolve(strict=True)
    if root.resolve() not in resolved.parents:continue
-   if resolved.stat().st_size<=12*1024*1024:return resolved
-  except (OSError,RuntimeError):
+   if resolved.stat().st_size<=12*1024*1024:
+    if managed:
+     from bsv_product_media import read_file,sha,trusted_path
+     trusted_path(resolved,False)
+     if sha(read_file(resolved))!=managed.group(1):continue
+    return resolved
+  except (OSError,RuntimeError,ValueError):
    continue
  return None
 

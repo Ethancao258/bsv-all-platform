@@ -116,6 +116,31 @@ def eligible(rows,product):
     if row["fields"].get("二次图审核状态") not in APPROVED:raise ValueError("该商品尚无已核准图片状态，须先完成首次图片审核")
     return row
 
+def replacement_eligible(rows,product):
+    row=eligible(rows,product)
+    # Existing asset IDs may be used by another authoritative system. Until C
+    # proves stable-logical-ID semantics, do not change the file behind that ID.
+    if str(row["fields"].get("图片素材ID") or "").strip() and os.getenv("BSV_PRODUCT_MEDIA_EXISTING_ASSET_ID_MODE")!="STABLE_LOGICAL_VERIFIED":
+        raise ValueError("原图片素材ID关联尚未核验")
+    return row
+
+def inventory(rows):
+    """On-demand active-source inventory; no scans or writes to another database."""
+    from bsv_collab import _media_file
+    items=[];counts={}
+    for row in rows["C_现场成品"]:
+        f=row["fields"];rid=row["id"];name=f.get("成品图文件名");asset=bool(str(f.get("图片素材ID") or "").strip())
+        approved=f.get("二次图审核状态") in APPROVED
+        if not name:state="NO_IMAGE"
+        elif not approved:state="REVIEW_REQUIRED"
+        elif _media_file(rid,name) is None:state="FILE_MISSING_OR_INVALID"
+        elif re.fullmatch(r"upm-[0-9a-f]{64}\.jpg",str(name)):state="MANAGED_VERIFIED"
+        else:state="LEGACY_AVAILABLE"
+        counts[state]=counts.get(state,0)+1
+        items.append({"product_id":rid,"name":str(row.get("name") or f.get("商品名称") or rid),"state":state,
+                      "has_asset_id":asset,"replacement_eligible":approved and (not asset or os.getenv("BSV_PRODUCT_MEDIA_EXISTING_ASSET_ID_MODE")=="STABLE_LOGICAL_VERIFIED")})
+    return {"counts":counts,"total":len(items),"items":items}
+
 def validate_draft(d):
     m=d.get("managed_photo")
     if not isinstance(m,dict) or set(m)!={"sha256","size","filename"}:raise ValueError("图片审核记录不完整")
@@ -132,7 +157,7 @@ def draft_bytes(root,d):
 
 def install_approved(root,d,rows,apply=False):
     """Called inside existing locked raw release, after independent review and exact source checks."""
-    m=validate_draft(d);eligible(rows,d["record_id"]);data=draft_bytes(root,d)
+    m=validate_draft(d);replacement_eligible(rows,d["record_id"]);data=draft_bytes(root,d)
     media,_=configuration()
     folder=media/d["record_id"]
     if folder.exists():trusted_path(folder)
