@@ -35,9 +35,18 @@ def root_json(path):
     return json.loads(file_bytes(path))
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def write_private(path, data):
-    raw=canonical(data)
-    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
-    with os.fdopen(fd,"wb") as out:out.write(raw);out.flush();os.fsync(out.fileno())
+    # Publish immutable evidence atomically; interrupted writes cannot masquerade
+    # as complete receipts, and existing approvals are never overwritten.
+    path=Path(path)
+    fd,temp=tempfile.mkstemp(prefix=".upm-",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as out:
+            os.fchmod(out.fileno(),0o600);out.write(canonical(data));out.flush();os.fsync(out.fileno())
+        os.link(temp,path,follow_symlinks=False)
+        parent=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
+        try:os.fsync(parent)
+        finally:os.close(parent)
+    finally:Path(temp).unlink(missing_ok=True)
 def active_sha():
     from bsv_hq_ids import repository
     value=repository().source()["sha256"]
@@ -79,10 +88,38 @@ def prepare(policy, draft_id, outdir):
           "previous":previous,"candidate":payload}
     write_private(outdir/(draft_id+".candidate.json"),data)
     return {"status":"COPY_CANDIDATE_READY_NOT_PUBLISHED","draft_id":draft_id,"candidate_digest":data["candidate_digest"],"previous_digest":data["previous_digest"],"active_sha":active}
+def checked_candidate(policy,draft_id,outdir):
+    data=root_json(outdir/(draft_id+".candidate.json"))
+    if (data["draft_id"]!=draft_id or data["legal_entity"]!=policy["legal_entity"]
+        or data["public_menu_json"]!=policy["public_menu_json"] or data["public_menu_url"]!=policy["public_menu_url"]
+        or digest(data["candidate"])!=data["candidate_digest"] or digest(data["previous"])!=data["previous_digest"]):
+        raise ValueError("candidate evidence mismatch")
+    return data
+
+def inspect(policy,draft_id,outdir):
+    """Read-only reconciliation; never writes or repeats a raw import."""
+    data=checked_candidate(policy,draft_id,outdir)
+    current=digest(json.loads(file_bytes(policy["public_menu_json"])))
+    try:public=digest(live_readback(policy["public_menu_url"]))
+    except Exception:public=None
+    previous,new=data["previous_digest"],data["candidate_digest"]
+    rolling=(outdir/(draft_id+".rollback-intent.json")).exists()
+    if current not in {previous,new} or (public is not None and public not in {previous,new}):
+        status="PUBLIC_COPY_RECONCILIATION_REQUIRED"
+    elif rolling:
+        status="PUBLIC_COPY_ROLLED_BACK" if current==public==previous else "PUBLIC_COPY_ROLLBACK_PENDING"
+    elif current==public==new:status="PUBLIC_COPY_ACTIVE"
+    elif current==new:status="PUBLIC_COPY_ORIGIN_WRITTEN_HTTPS_PENDING"
+    elif current==public==previous:status="COPY_CANDIDATE_READY_NOT_PUBLISHED"
+    else:status="PUBLIC_COPY_RECONCILIATION_REQUIRED"
+    return {"status":status,"draft_id":draft_id,"candidate_digest":new,"previous_digest":previous,
+            "origin_digest":current,"https_digest":public,"active_source_matches":active_sha()==data["active_sha"]}
+
 def apply(policy, draft_id, outdir, authorization_path):
     from bsv_hq_live_sale import checked_menu,write_menu
     from bsv_hq_release import read_draft,require_grants
-    data=root_json(outdir/(draft_id+".candidate.json"));auth=root_json(authorization_path)
+    if (outdir/(draft_id+".rollback-intent.json")).exists():raise ValueError("rollback initiated; do not replay old publication")
+    data=checked_candidate(policy,draft_id,outdir);auth=root_json(authorization_path)
     if (auth.get("status")!="APPROVED_PUBLIC_COPY" or not auth.get("approval_ref") or auth.get("draft_id")!=draft_id
         or auth.get("candidate_digest")!=data["candidate_digest"] or auth.get("previous_digest")!=data["previous_digest"]
         or auth.get("active_sha")!=data["active_sha"] or auth.get("legal_entity")!=policy["legal_entity"]):raise ValueError("exact public candidate approval required")
@@ -107,11 +144,48 @@ def apply(policy, draft_id, outdir, authorization_path):
         receipt=outdir/(draft_id+".menu-receipt.json")
         if not receipt.exists():write_private(receipt,result)
     return result
+def rollback(policy,draft_id,outdir,authorization_path):
+    """Explicit public-copy correction only; never restores the canonical DB."""
+    from bsv_hq_live_sale import checked_menu,write_menu
+    data=checked_candidate(policy,draft_id,outdir);auth=root_json(authorization_path)
+    if (auth.get("status")!="APPROVED_PUBLIC_COPY_ROLLBACK" or not auth.get("approval_ref")
+        or auth.get("draft_id")!=draft_id or auth.get("legal_entity")!=policy["legal_entity"]
+        or any(auth.get(k)!=data[k] for k in ("candidate_digest","previous_digest","active_sha"))
+        or active_sha()!=data["active_sha"]):raise ValueError("exact rollback approval and unchanged source required")
+    expiry=datetime.fromisoformat(auth["expires_at"])
+    if expiry.tzinfo is None or expiry<=datetime.now(timezone.utc):raise ValueError("rollback approval expired")
+    path=checked_menu(policy["public_menu_json"])
+    current=digest(json.loads(file_bytes(path)))
+    prior,new=data["previous_digest"],data["candidate_digest"]
+    marker=outdir/(draft_id+".rollback-intent.json")
+    if current not in {prior,new}:raise ValueError("menu has independent changes; do not overwrite")
+    if not marker.exists():
+        if current!=new:raise ValueError("candidate not applied; nothing to rollback")
+        if digest(live_readback(policy["public_menu_url"])) not in {prior,new}:
+            raise ValueError("public origin differs")
+        write_private(marker,{"draft_id":draft_id,"candidate_digest":new,"previous_digest":prior,
+                              "approval_ref":auth["approval_ref"]})
+    else:
+        intent=root_json(marker)
+        if intent.get("draft_id")!=draft_id or intent.get("candidate_digest")!=new or intent.get("previous_digest")!=prior:
+            raise ValueError("rollback evidence mismatch")
+    if current==new:write_menu(path,data["previous"])
+    if digest(json.loads(file_bytes(path)))!=prior:raise ValueError("rollback origin unverified")
+    result=inspect(policy,draft_id,outdir)
+    if result["status"]=="PUBLIC_COPY_ROLLED_BACK":
+        receipt=outdir/(draft_id+".rollback-receipt.json")
+        if not receipt.exists():write_private(receipt,result)
+    return result
+
 def main():
     from bsv_hq_release_worker import policy as original_policy
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--policy",type=Path,required=True);p.add_argument("--evidence",type=Path,required=True)
-    p.add_argument("--draft-id",required=True);p.add_argument("--approval",type=Path)
+    p.add_argument("--draft-id",required=True)
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--approval",type=Path)
+    mode.add_argument("--inspect",action="store_true")
+    mode.add_argument("--rollback-approval",type=Path)
     args=p.parse_args()
     if os.geteuid()!=0 or not re.fullmatch(r"[a-f0-9]{32}",args.draft_id):raise SystemExit("trusted operator and draft ID required")
     os.umask(0o077)
@@ -122,7 +196,10 @@ def main():
     fd=os.open(approvals/".worker.lock",os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
     with os.fdopen(fd,"r+") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        result=apply(policy,args.draft_id,outdir,args.approval) if args.approval else prepare(policy,args.draft_id,outdir)
+        if args.inspect:result=inspect(policy,args.draft_id,outdir)
+        elif args.rollback_approval:result=rollback(policy,args.draft_id,outdir,args.rollback_approval)
+        elif args.approval:result=apply(policy,args.draft_id,outdir,args.approval)
+        else:result=prepare(policy,args.draft_id,outdir)
         print(json.dumps(result,ensure_ascii=False))
-        if result["status"].endswith("HTTPS_PENDING"):raise SystemExit(3)
+        if result["status"].endswith("PENDING") or result["status"].endswith("REQUIRED"):raise SystemExit(3)
 if __name__=="__main__":main()

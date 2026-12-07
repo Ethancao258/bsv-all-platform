@@ -436,7 +436,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
     @app.post("/api/v1/hq/catalog/menu-copy-preview", include_in_schema=False)
     def menu_copy_preview(request: Request, body: MenuCopyPreview):
         actor(request,"draft")
-        from bsv_upm_menu_copy import preview_item, COPY_INPUTS
+        from bsv_upm_menu_copy import preview_item, check_copy_edit, COPY_INPUTS
         path,digest=active_source()
         if body.baseline_sha256!=digest:
             fail("STALE_BASELINE","活动版本已更新，请刷新后预览。")
@@ -446,8 +446,12 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         if any(k not in COPY_INPUTS[domain] or k not in editable_fields(domain) or not v.strip() or len(v)>4000 for k,v in body.fields.items()):
             fail("BAD_FIELDS","包含未登记或不允许公开的文案字段。",422)
         try:
-            item=preview_item(rows_for(path),body.record_id,body.fields)
-        except (ValueError,KeyError):
+            rows=rows_for(path)
+            check_copy_edit(rows,body.record_id,body.fields)
+            item=preview_item(rows,body.record_id,body.fields)
+        except (ValueError,KeyError,StopIteration) as exc:
+            if str(exc)=="COMMERCIAL_COPY_EDIT":
+                fail("COMMERCIAL_COPY_EDIT","套餐仅可修改简介；请恢复原套餐内容、可选项与购买须知。",422)
             fail("MENU_PREVIEW_INVALID","无法核验该产品的公开文案；请检查资料。",422)
         return {"item":item,"source_sha256":digest,"status":"PREVIEW_ONLY"}
 
