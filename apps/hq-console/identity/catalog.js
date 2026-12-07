@@ -208,7 +208,7 @@ function groupFor(k){return groups.find(([_,pattern])=>pattern.test(k))[0];}
 function updateUpmGuide(){
  const domain=$("domain").value,selectedGroup=activeGroup;
  $("upmGuide").hidden=!selected||!["C","K","P"].includes(domain);
- $("upmGroupHelp").textContent=selectedGroup==="顾客菜单资料"?"只写顾客能看到的介绍与实际风味，不要填写用量、采购成本或内部操作。请单独提交本次文案修改（不要混入价格、名称或制作步骤）。资料审核后，还需独立菜单发布。":selectedGroup==="员工制作资料"?"此处是原商品资料字段。正式结构化制作标准和预调替代做法请使用下方制作维护入口；不要在两处重复录入。":selectedGroup==="公共信息"?"名称、分类和成品图片标识关联同一个产品。修改可能影响多个业务端；图片上传暂未开放。":"当前分区沿用原有业务权限及审核流程。";
+ $("upmGroupHelp").textContent=selectedGroup==="顾客菜单资料"?"只写顾客能看到的介绍与实际风味，不要填写用量、采购成本或内部操作。请单独提交文案；套餐仅可改简介，套餐内容、可选项及购买须知请保留原文。资料审核后，还需独立菜单发布。":selectedGroup==="员工制作资料"?"此处是原商品资料字段。正式结构化制作标准和预调替代做法请使用下方制作维护入口；不要在两处重复录入。":selectedGroup==="公共信息"?"名称、分类和成品图片标识关联同一个产品。修改可能影响多个业务端；图片上传暂未开放。":"当前分区沿用原有业务权限及审核流程。";
  $("upmPreview").hidden=!selected||$("kind").value!=="edit"||!["C","K"].includes(domain)||selectedGroup!=="顾客菜单资料";
 }
 let upmPreviewSeq=0;
@@ -336,6 +336,8 @@ function renderDrafts(){
  for(const x of filtered){const box=el("div");box.className="catalog-entry";const subject=x.kind==="sale"?Object.keys(x.fields||{}).length+" 款商品":x.fields?.["商品名称"]||x.fields?.["套餐名称"]||x.fields?.["半成品名称"]||kindLabels[x.kind]||"资料变更";
  box.append(el("strong",subject+" · "+(statusLabels[x.status]||x.status)),el("p",x.reason));
  const action=approvalAction(x);if(action)box.append(el("p","下一步："+action,"small"));
+ const copyOnly=x.kind==="edit"&&["C","K"].includes(x.domain)&&Object.keys(x.fields||{}).length>0&&Object.keys(x.fields||{}).every(k=>publicCopyFields.has(k));
+ if(copyOnly)box.append(el("p",x.status==="RAW_REVISION_ACTIVE"?"中央资料已生效；本记录不证明顾客酒单已更新，请核对独立菜单发布回执及实际酒单。":"本次为顾客文案变更；资料审核与顾客菜单发布是两个独立步骤。","small"));
  const meta=el("details");meta.append(el("summary","记录详情"),el("p","编号："+(x.record_id||x.id)),el("p","提交者："+x.created_by+" · "+x.created_at));box.append(meta);
  if(x.preview?.changes?.cell_review){const detail=el("details");detail.append(el("summary","查看完整逐格差异"));renderCellReview(detail,x.preview.changes.cell_review);box.append(detail);}
  if(x.fields)for(const [k,v] of Object.entries(x.fields)){const fact=x.sale_facts?.[k];box.append(el("p",fact?k+" · "+fact.name+" · "+(fact.price_cents===null?"无有效价格":"¥"+(fact.price_cents/100).toFixed(2))+" · "+(v==="LIST"?"上架":"下架"):k+"："+v));}

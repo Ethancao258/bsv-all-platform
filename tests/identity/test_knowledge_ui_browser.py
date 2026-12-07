@@ -62,7 +62,9 @@ def test_staff_knowledge_search_locations_and_alternative(width):
 @pytest.mark.parametrize("width",[390,1280])
 def test_manager_knowledge_method_and_location(width):
     submitted=[]
+    rejected_location=False
     def route(req):
+        nonlocal rejected_location
         path=urlsplit(req.request.url).path
         files={"/hq/catalog":HQ/"catalog.html","/assets/style.css":STAFF/"assets/style.css","/hq-assets/catalog.js":HQ/"catalog.js","/hq-assets/catalog.css":HQ/"catalog.css","/hq-assets/knowledge-manager.js":HQ/"knowledge-manager.js"}
         if asset(req,path,files):return
@@ -74,7 +76,11 @@ def test_manager_knowledge_method_and_location(width):
         if path.endswith("/knowledge/location"):return respond(req,{"revision_id":"fixture-l1","area":"旧区域","station":"","cabinet":"","level":"","drawer":"","direction":"","note":""})
         if path.endswith("/knowledge/queue"):return respond(req,{"items":[]})
         if path.endswith("/knowledge/drafts"):
-            submitted.append(req.request.post_data_json)
+            payload=req.request.post_data_json
+            if payload["kind"]=="location" and not rejected_location:
+                rejected_location=True
+                return respond(req,{"detail":{"message":"测试校验失败，请核对后提交。"}},422)
+            submitted.append(payload)
             return respond(req,{"draft_id":"draft-"+str(len(submitted)),"status":"PENDING_REVIEW"})
         return req.fulfill(status=404,body="")
     with sync_playwright() as p:
@@ -105,6 +111,14 @@ def test_manager_knowledge_method_and_location(width):
         mount.get_by_role("button",name="门店位置",exact=True).click()
         mount.get_by_role("button",name="测试物料",exact=True).click()
         mount.get_by_label("区域",exact=True).fill("新区域")
+        mount.get_by_role("button",name="检查并提交本店位置").click()
+        dialog=page.locator(".km-dialog")
+        dialog.get_by_label("修改理由（至少8个字）").fill("本次测试实际物品位置")
+        dialog.get_by_role("button",name="确认提交").click()
+        expect(mount.get_by_text("测试校验失败，请核对后提交。")).to_be_visible()
+        expect(mount.get_by_label("区域",exact=True)).to_have_value("新区域")
+        expect(mount.get_by_label("区域",exact=True)).to_be_enabled()
+        assert len(submitted)==1
         mount.get_by_role("button",name="检查并提交本店位置").click()
         dialog=page.locator(".km-dialog")
         dialog.get_by_label("修改理由（至少8个字）").fill("本次测试实际物品位置")

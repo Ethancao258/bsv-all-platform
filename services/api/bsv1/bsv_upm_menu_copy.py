@@ -69,6 +69,34 @@ def validate_public_copy(domain,fields,item):
     elif "完整商品文案" in fields and not bundle_summary(item.get("description")):
         raise ValueError("bundle copy must contain a nonempty summary")
 
+def check_copy_edit(pages, record_id, fields):
+    """Validate the raw edit before a durable draft is created.
+    A copy edit cannot be used as a backdoor for a commercial or recipe edit.
+    """
+    domain=record_id[0]
+    copy_keys=set(fields)&COPY_INPUTS.get(domain,frozenset())
+    if not copy_keys:return
+    if set(fields)!=copy_keys:raise ValueError("MIXED_COPY_EDIT")
+    preview_item(pages,record_id,fields)
+    if domain=="K":
+        from public_menu_projection import project_records
+        before=next(x for x in project_records(pages)["items"] if x["product_id"]==record_id)
+        # Keep the exact original commercial text, not just the filtered view.
+        original=next(x["fields"]["完整商品文案"] for k,group in pages.items() if k.startswith("K_") for x in group if x["id"]==record_id)
+        def commercial_tail(value):
+            # Known section boundaries from the existing public projection parser.
+            for line in str(value or "").replace("\r\n","\n").splitlines(keepends=True):
+                stripped=line.strip()
+                if re.match(r"^(套餐内容|包含内容|可选|使用说明|购买须知)(：|$)",stripped):
+                    normalized=str(value or "").replace("\r\n","\n")
+                    pos=next(i for i,l in enumerate(normalized.splitlines(keepends=True)) if re.match(r"^(套餐内容|包含内容|可选|使用说明|购买须知)(：|$)",l.strip()))
+                    return "".join(normalized.splitlines(keepends=True)[pos:]).strip()
+            return ""
+        if commercial_tail(original)!=commercial_tail(fields["完整商品文案"]):
+            raise ValueError("COMMERCIAL_COPY_EDIT")
+        # A legacy commercial section must also have an unambiguous normalized shape.
+        bundle_sections(before.get("description"))
+
 def candidate(previous, projected, draft, receipt, active_sha):
     """Build a candidate for exactly one independently approved copy-only edit.
     No additions/deletions, no price/availability/checkout mutations.

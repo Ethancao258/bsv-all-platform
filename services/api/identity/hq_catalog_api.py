@@ -167,6 +167,15 @@ def check_draft(body, rows, active):
             target = next(x for x in page if x["id"]==body.record_id)
             if not body.fields or any(k not in target["fields"] for k in body.fields):
                 fail("FIELD_NOT_REGISTERED", "请选择现有资料的已登记字段。", 422)
+            if body.domain in {"C","K"}:
+                from bsv_upm_menu_copy import check_copy_edit
+                try:check_copy_edit(rows,body.record_id,body.fields)
+                except (ValueError,KeyError,StopIteration) as exc:
+                    if str(exc)=="MIXED_COPY_EDIT":
+                        fail("MIXED_COPY_EDIT","请将顾客文案与制作、价格等资料分开提交。",422)
+                    if str(exc)=="COMMERCIAL_COPY_EDIT":
+                        fail("COMMERCIAL_COPY_EDIT","套餐简介可以独立修改；套餐内容、可选项和购买须知须保留原文，等待独立销售审批。",422)
+                    fail("MENU_PREVIEW_INVALID","文案无法按正式菜单规则生成；请核对简介及内部资料。",422)
         elif body.fields:
             fail("BAD_FIELDS", "退役只提交申请，不直接删除资料。", 422)
 
