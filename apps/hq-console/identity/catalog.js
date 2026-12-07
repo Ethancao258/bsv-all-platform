@@ -222,6 +222,7 @@ async function previewMenuCopy(){
   if(seq!==upmPreviewSeq||selected?.id!==id||active!==source)return;
   const item=d.item;node.replaceChildren(el("p","预览 · 尚未发布","small"),el("h3",item.name));
   if(item.name_en)node.append(el("p",item.name_en,"small"));
+  if(id.startsWith("K"))node.append(el("p","套餐本阶段仅预览可公开简介；实际包含内容及购买须知保持现有核准版本。","small"));
   for(const [key,label] of [["flavor","风味"],["public_flavor","对客风味"],["story","产品故事"],["description","套餐介绍"]])if(item[key])node.append(el("strong",label),el("p",item[key]));
   node.append(el("p","不改变现有菜单的价格、在售状态及套餐实际包含内容。实际菜单展示以正式发布回执为准。","small"));
  }catch(e){if(seq===upmPreviewSeq&&selected?.id===id)node.replaceChildren(el("p",detailError(e), "small"));}

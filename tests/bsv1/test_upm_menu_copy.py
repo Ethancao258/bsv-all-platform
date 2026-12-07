@@ -1,9 +1,9 @@
 import sys
+import unittest
 from pathlib import Path
-import pytest
+from copy import deepcopy
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"services/api/bsv1"))
 from bsv_upm_menu_copy import candidate,preview_item,digest
-from copy import deepcopy
 A="a"*64
 B="b"*64
 D="d"*32
@@ -14,27 +14,45 @@ def fixture(domain="C"):
     draft={"id":D,"kind":"edit","domain":domain,"record_id":rid,"fields":{"产品故事" if domain=="C" else "完整商品文案":"新介绍"},"created_by":"TRA1","reviewed_by":"TRA2","status":"RELEASE_REQUESTED","baseline_sha256":B,"package":{"source_sha256":A}}
     receipt={"draft_id":D,"status":"RAW_REVISION_ACTIVE","baseline_sha256":B,"target_sha256":A}
     return old,new,draft,receipt
-@pytest.mark.parametrize("domain",["C","K"])
-def test_copy_only(domain):
-    old,new,draft,receipt=fixture(domain)
-    result=candidate(old,new,draft,receipt,A)
-    assert result["items"][0]["flavor"]==("原介绍" if domain=="C" else "新介绍")
-    if domain=="C":assert result["items"][0]["story"]=="新故事"
-    assert result["items"][0]["reference_price"]=={"amount":88}
-    assert result["items"][0]["active"] is True
-    assert result["items"][0]["name"]=="原名"
-    assert result["items"][0]["contents"]=="两杯"
-    assert result["items"][1]==old["items"][1]
-    assert result["sale_release_id"]=="old-sale"
-    if domain=="K":assert result["items"][0]["description"]=="商品简介：\n新介绍\n\n套餐内容：\n两杯"
-@pytest.mark.parametrize("change",[{"reviewed_by":"TRA1"},{"fields":{"标注售价":"1"}},{"kind":"create"},{"status":"PENDING_REVIEW"}])
-def test_reject_unapproved_or_mixed(change):
-    old,new,draft,receipt=fixture()
-    with pytest.raises(ValueError):candidate(old,new,{**draft,**change},receipt,A)
-def test_reject_stale_and_absent():
-    old,new,draft,receipt=fixture()
-    with pytest.raises(ValueError):candidate(old,new,draft,receipt,B)
-    old["items"].pop(0)
-    with pytest.raises(ValueError):candidate(old,new,draft,receipt,A)
-def test_preview_reject_private():
-    with pytest.raises(ValueError):preview_item({},"C000001",{"配方文字":"secret"})
+class TestUpmMenuCopy(unittest.TestCase):
+    def test_copy_only(self):
+        for domain in ("C","K"):
+            with self.subTest(domain=domain):
+                old,new,draft,receipt=fixture(domain)
+                prior=digest(old)
+                result=candidate(old,new,draft,receipt,A)
+                self.assertEqual(result["items"][0]["flavor"],"原介绍" if domain=="C" else "新介绍")
+                if domain=="C":self.assertEqual(result["items"][0]["story"],"新故事")
+                self.assertEqual(result["items"][0]["reference_price"],{"amount":88})
+                self.assertIs(result["items"][0]["active"],True)
+                self.assertEqual(result["items"][0]["name"],"原名")
+                self.assertEqual(result["items"][0]["contents"],"两杯")
+                self.assertEqual(result["items"][1],old["items"][1])
+                self.assertEqual(result["sale_release_id"],"old-sale")
+                self.assertEqual(digest(old),prior)
+                if domain=="K":self.assertEqual(result["items"][0]["description"],"商品简介：\n新介绍\n\n套餐内容：\n两杯")
+    def test_reject_unapproved_or_mixed(self):
+        for change in ({"reviewed_by":"TRA1"},{"fields":{"标注售价":"1"}},{"kind":"create"},{"status":"PENDING_REVIEW"}):
+            with self.subTest(change=change):
+                old,new,draft,receipt=fixture()
+                with self.assertRaises(ValueError):candidate(old,new,{**draft,**change},receipt,A)
+    def test_reject_stale_and_absent(self):
+        old,new,draft,receipt=fixture()
+        with self.assertRaises(ValueError):candidate(old,new,draft,receipt,B)
+        old["items"].pop(0)
+        with self.assertRaises(ValueError):candidate(old,new,draft,receipt,A)
+    def test_preview_reject_private(self):
+        with self.assertRaises(ValueError):preview_item({},"C000001",{"配方文字":"secret"})
+    def test_preview_actual_projection(self):
+        from unittest.mock import patch
+        from bsv_layouts import registry
+        from bsv_v9_import import SHEETS
+        pages={page:[] for page in SHEETS}
+        pages["C_现场成品"]=[{"id":"C000001","fields":{"商品名称":"测试","产品故事":"原故事","配方文字":"PRIVATE_RECIPE","采购价":"PRIVATE_COST","标注售价":"88"}}]
+        t=next(page for page in SHEETS if page.startswith("T_"))
+        pages[t]=[{"id":f"T{i:06}","fields":{"门店ID":store["store_id"]}} for i,store in enumerate(registry(),1)]
+        result=preview_item(pages,"C000001",{"产品故事":"明亮果香"})
+        self.assertEqual(result["story"],"明亮果香")
+        self.assertNotIn("PRIVATE",str(result))
+        self.assertEqual(pages["C_现场成品"][0]["fields"]["产品故事"],"原故事")
+if __name__=="__main__":unittest.main()
