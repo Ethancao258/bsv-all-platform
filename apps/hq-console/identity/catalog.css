@@ -151,3 +151,5 @@
 .catalog-main .catalog-field-group label{margin-bottom:16px}
 .catalog-main #fields input,.catalog-main #fields textarea{scroll-margin-block:100px}
 @media(max-width:480px){.catalog-main .catalog-field-hint{font-size:14px}.catalog-main .catalog-record{padding:12px}.catalog-main #editSections{display:flex;flex-wrap:wrap;gap:8px}}
+
+.upm-guide,.upm-preview{border:1px solid #ddd6ca;border-radius:10px;padding:16px;margin:12px 0;background:#faf8f3}.upm-guide h3,.upm-preview h3{margin:0 0 8px;font-size:18px}.upm-preview #upmPreviewResult:not(:empty){background:#fff;border:1px solid #ddd6ca;border-radius:8px;padding:14px;margin-top:12px;overflow-wrap:anywhere}.upm-preview #upmPreviewResult p{white-space:pre-wrap}.upm-guide[hidden],.upm-preview[hidden]{display:none!important}@media(max-width:480px){.upm-guide,.upm-preview{padding:12px}.upm-preview button{width:100%}}

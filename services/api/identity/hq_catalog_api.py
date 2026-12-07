@@ -61,6 +61,12 @@ class Draft(BaseModel):
     request_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     expected_actor: str | None = Field(default=None,max_length=80)
 
+class MenuCopyPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    baseline_sha256: str
+    record_id: str
+    fields: dict[str, str] = Field(default_factory=dict)
+
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: str
@@ -417,6 +423,24 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         data = [x for x in data if any(q in str(value or "").casefold() for value in
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
+
+    @app.post("/api/v1/hq/catalog/menu-copy-preview", include_in_schema=False)
+    def menu_copy_preview(request: Request, body: MenuCopyPreview):
+        actor(request,"draft")
+        from bsv_upm_menu_copy import preview_item, COPY_INPUTS
+        path,digest=active_source()
+        if body.baseline_sha256!=digest:
+            fail("STALE_BASELINE","活动版本已更新，请刷新后预览。")
+        if not re.fullmatch(r"[CK][0-9]{6}",body.record_id):
+            fail("BAD_DOMAIN","仅现场成品及套餐支持对客文案预览。",422)
+        domain=body.record_id[0]
+        if any(k not in COPY_INPUTS[domain] or k not in editable_fields(domain) or not v.strip() or len(v)>4000 for k,v in body.fields.items()):
+            fail("BAD_FIELDS","包含未登记或不允许公开的文案字段。",422)
+        try:
+            item=preview_item(rows_for(path),body.record_id,body.fields)
+        except (ValueError,KeyError):
+            fail("MENU_PREVIEW_INVALID","无法核验该产品的公开文案；请检查资料。",422)
+        return {"item":item,"source_sha256":digest,"status":"PREVIEW_ONLY"}
 
     @app.post("/api/v1/hq/catalog/preview", include_in_schema=False)
     async def preview(request: Request):

@@ -12,7 +12,7 @@ const hints={"商品名称":"填写员工日常查找时使用的中文名称。
 function fieldHint(k){return hints[k]||(/图片|链接/.test(k)?"填写已核实的资料地址；不清楚可暂不填写。":/说明|注意/.test(k)?"填写实际情况与需要提醒同事的事项。":"按实际业务资料填写；不确定的非必填项可暂留空。");}
 class CatalogError extends Error{constructor(message,status=0,code="",unknown=false){super(message);this.status=status;this.code=code;this.unknown=unknown;}}
 function fieldName(k){return ({出品关联ID:"关联出品",投入物料ID:"投入物料",商品ID:"关联商品",门店ID:"适用门店"})[k]||k;}
-function showGroup(title){activeGroup=title;for(const x of $("fields").querySelectorAll(".catalog-field-group"))x.hidden=x.dataset.group!==title;for(const b of $("editSections").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.group===title));}
+function showGroup(title){activeGroup=title;for(const x of $("fields").querySelectorAll(".catalog-field-group"))x.hidden=x.dataset.group!==title;for(const b of $("editSections").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.group===title));updateUpmGuide();}
 function fieldIssue(input,message){if(input.id==="reason")$("reasonPanel").open=true;const group=input.closest(".catalog-field-group");if(group)showGroup(group.dataset.group);input.setAttribute("aria-invalid","true");const desc=(input.getAttribute("aria-describedby")||"").split(" ").filter(x=>x&&x!=="fieldFeedback");input.setAttribute("aria-describedby",[...desc,"fieldFeedback"].join(" "));$("fieldFeedback").textContent=message;input.focus();input.scrollIntoView({block:"nearest"});say(message,true);}
 function updateCount(){const n=[...$("fields").querySelectorAll("[data-field]")].filter(x=>x.value!==x.dataset.original).length;$("changeCount").textContent=n?"已修改 "+n+" 项 · 提交前可检查修改清单":"尚未修改资料";}
 function setEditing(value){const work=document.querySelector(".catalog-work");work.classList.toggle("is-editing",value);work.classList.remove("is-expanded");$("backList").hidden=!value;$("expandEdit").hidden=true;$("productToolbar").classList.toggle("mobile-hide",value);if(value){$("editTitle").focus({preventScroll:true});$("edit").scrollIntoView({block:"start"});}}
@@ -193,14 +193,38 @@ async function records(){
  clearEditor();
 }
 function selectRow(row){if(!allowDiscard())return;selected=row;$("kind").value="edit";defaultReason=("日常维护："+row.name+"商品资料").slice(0,500);$("reason").value=defaultReason;$("reasonPanel").open=false;renderEdit();for(const b of $("records").querySelectorAll("[data-record]"))b.setAttribute("aria-pressed",String(b.dataset.record===row.id));setEditing(true);$("editTitle").focus({preventScroll:true});if(window.matchMedia("(max-width:760px)").matches)$("edit").scrollIntoView({block:"start"});}
+const publicCopyFields=new Set(["产品故事","风味描述","展示风味说明","风味标签","完整商品文案","对客风味文案"]);
 const groups=[
- ["基本信息",/名称|L[1-4]|系列|属性|风味|故事|过敏原|文案/],
- ["制作标准",/配方|制作|操作|工序|杯具|投料|投入物料|出品关联|份量|规格/],
+ ["公共信息",/名称|L[1-4]|系列|属性|过敏原|成品图文件名/],
+ ["员工制作资料",/配方|制作|操作|工序|杯具|投料|投入物料|出品关联|份量|规格/],
+ ["顾客菜单资料",/风味|故事|文案/],
  ["套餐组成",/套餐包含/],
  ["销售与供应",/售价|原价|币种|渠道|计价|生效|失效|扣减|包装|保质期|储存|运输|门店ID|商品ID/],
- ["图片及其他资料",/.*/]
+ ["其他资料",/.*/]
 ];
 function groupFor(k){return groups.find(([_,pattern])=>pattern.test(k))[0];}
+function updateUpmGuide(){
+ const domain=$("domain").value,selectedGroup=activeGroup;
+ $("upmGuide").hidden=!selected||!["C","K","P"].includes(domain);
+ $("upmGroupHelp").textContent=selectedGroup==="顾客菜单资料"?"只写顾客能看到的介绍与实际风味，不要填写用量、采购成本或内部操作。提交资料审核后，还需完成独立菜单发布。":selectedGroup==="员工制作资料"?"此处是原商品资料字段。正式结构化制作标准和预调替代做法请使用下方制作维护入口；不要在两处重复录入。":selectedGroup==="公共信息"?"名称、分类和成品图片标识关联同一个产品。修改可能影响多个业务端；图片上传暂未开放。":"当前分区沿用原有业务权限及审核流程。";
+ $("upmPreview").hidden=!selected||$("kind").value!=="edit"||!["C","K"].includes(domain)||selectedGroup!=="顾客菜单资料";
+}
+let upmPreviewSeq=0;
+async function previewMenuCopy(){
+ if(!selected||!["C","K"].includes($("domain").value))return;
+ const id=selected.id,source=active,seq=++upmPreviewSeq,fields={};
+ for(const x of $("fields").querySelectorAll("[data-field]"))if(publicCopyFields.has(x.dataset.field)&&x.value!==x.dataset.original){if(!x.value.trim()){fieldIssue(x,"暂不能清空现有文案，请填写新内容。");return;}fields[x.dataset.field]=x.value;}
+ const node=$("upmPreviewResult");node.replaceChildren(el("p","正在按真实菜单投影规则预览…"));
+ try{
+  const d=await call("/menu-copy-preview","POST",{record_id:id,baseline_sha256:source,fields});
+  if(seq!==upmPreviewSeq||selected?.id!==id||active!==source)return;
+  const item=d.item;node.replaceChildren(el("p","预览 · 尚未发布","small"),el("h3",item.name));
+  if(item.name_en)node.append(el("p",item.name_en,"small"));
+  for(const [key,label] of [["flavor","风味"],["public_flavor","对客风味"],["story","产品故事"],["description","套餐介绍"]])if(item[key])node.append(el("strong",label),el("p",item[key]));
+  node.append(el("p","不改变现有菜单的价格、在售状态及套餐实际包含内容。实际菜单展示以正式发布回执为准。","small"));
+ }catch(e){if(seq===upmPreviewSeq&&selected?.id===id)node.replaceChildren(el("p",detailError(e), "small"));}
+}
+$("upmPreviewButton").onclick=run(previewMenuCopy);
 function referenceDomains(domain,k){if(k==="出品关联ID"&&domain==="R")return ["C","P"];if(k==="投入物料ID"&&domain==="R")return ["M"];if(k==="商品ID"&&domain==="Q")return ["C","K","M"];if(k==="门店ID"&&domain==="Q")return ["T"];return null;}
 function makeReference(label,input,domains){
  const box=el("div");box.className="catalog-ref";input.readOnly=true;input.setAttribute("aria-label","当前关联编号");
@@ -222,7 +246,7 @@ function renderEdit(){
  $("editorMode").textContent=kind==="create"?"新增资料 · 未生效":kind==="retire"?"停用申请 · 保留历史":"编辑现有资料";
  $("retireAction").hidden=kind!=="edit"||!selected||!caps.draft||readOnly;
  $("editTitle").textContent=kind==="create"?"新增 "+labels[domain]:selected?.name||"选择资料";
- $("fields").replaceChildren();$("editSections").replaceChildren();$("fieldFeedback").textContent="";
+ $("fields").replaceChildren();$("editSections").replaceChildren();$("fieldFeedback").textContent="";upmPreviewSeq++;$("upmPreviewResult").replaceChildren();$("upmGuide").hidden=true;$("upmPreview").hidden=true;
  const editable=Boolean(active&&caps.draft&&allowedFields.length&&!readOnly);
  $("createAvailability").textContent=!editable?"当前类别未开放编辑或缺少相应权限。":!entryReadiness.id_ready?"系统编号未就绪，暂不能新增。无需手填编号。":"新增由系统分配永久编号，资料审核并发布后才生效。";
  $("editStatus").textContent=kind==="retire"?"退役只登记申请，不直接删除历史记录或自动下架。":editable?"修改字段后提交审核；资料和销售状态独立。":"当前仅可查看已授权资料。";
@@ -241,7 +265,7 @@ function renderEdit(){
   if(sections.size)showGroup(sections.has(activeGroup)?activeGroup:sections.keys().next().value);
  }
  updateCount();
- $("submitEdit").disabled=!editable||(!selected&&kind!=="create");$("newBtn").disabled=!editable||!entryReadiness.id_ready;
+ $("submitEdit").disabled=!editable||(!selected&&kind!=="create");$("newBtn").disabled=!editable||!entryReadiness.id_ready;updateUpmGuide();
  document.dispatchEvent(new CustomEvent("bsv:catalog-selection",{detail:{productId:kind==="edit"&&selected&&["C","P","K"].includes(domain)?selected.id:null,name:selected?.name||""}}));
 }
 async function draft(){
@@ -262,7 +286,7 @@ async function draft(){
 $("editReviewBack").onclick=()=>{$("editReview").close();reviewPayload=null;};
 $("editReviewConfirm").onclick=run(async()=>{if(!reviewPayload||pending)return;const payload=reviewPayload;reviewPayload=null;$("editReview").close();await submitOnce(payload);});
 $("editReview").addEventListener("cancel",()=>{reviewPayload=null;});
-$("fields").addEventListener("input",e=>{if(e.target.matches("[data-field]")){e.target.removeAttribute("aria-invalid");$("fieldFeedback").textContent="";updateCount();}});
+$("fields").addEventListener("input",e=>{if(e.target.matches("[data-field]")){e.target.removeAttribute("aria-invalid");$("fieldFeedback").textContent="";upmPreviewSeq++;$("upmPreviewResult").replaceChildren();updateCount();}});
 $("backList").onclick=()=>{if(allowDiscard()){clearEditor();$("search").focus();}};
 $("expandEdit").onclick=()=>{const open=document.querySelector(".catalog-work").classList.toggle("is-expanded");$("expandEdit").textContent=open?"恢复双栏":"扩大编辑区域";};
 async function preview(){
