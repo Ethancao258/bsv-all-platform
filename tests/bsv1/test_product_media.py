@@ -34,4 +34,31 @@ class ProductMediaTest(unittest.TestCase):
             self.assertEqual(image.format,"JPEG")
             self.assertFalse(image.info.get("exif"))
         with self.assertRaises(ValueError):normalize(b"not an image")
+
+class PublicProductMediaTest(unittest.TestCase):
+    def test_public_pointer_only(self):
+        from bsv_product_media_public import candidate
+        from copy import deepcopy
+        m={"sha256":"a"*64,"size":50,"filename":filename("a"*64)}
+        d={"id":"d"*32,"kind":"edit","domain":"C","record_id":"C000001","fields":{"成品图文件名":m["filename"]},"managed_photo":m,"status":"RELEASE_REQUESTED","created_by":"TR1","reviewed_by":"TR2","baseline_sha256":"b"*64,"package":{"source_sha256":"c"*64}}
+        rec={"draft_id":d["id"],"status":"RAW_REVISION_ACTIVE","baseline_sha256":"b"*64,"target_sha256":"c"*64}
+        old={"schema":"bsv.public-menu.v2","sale_release_id":"sale1","items":[{"product_id":"C000001","kind":"prepared","active":True,"photo":None,"reference_price":{"amount":88}},{"product_id":"K000001","kind":"bundle","photo":None}]}
+        before=deepcopy(old)
+        out,photo=candidate(old,d,rec,"c"*64)
+        self.assertEqual(out["items"][0]["photo"],photo["pointer"])
+        out["items"][0]["photo"]=None
+        self.assertEqual(out,before);self.assertEqual(old,before)
+        with self.assertRaises(ValueError):candidate(old,d,rec,"e"*64)
+        with self.assertRaises(ValueError):candidate(old,{**d,"reviewed_by":"TR1"},rec,"c"*64)
+    def test_sale_preserves_existing_managed_photo(self):
+        from bsv_product_media_public import retain_approved_pointer,photo_pointer
+        from bsv_product_media import sha
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);menu=root/"data"/"menu-public.json"
+            data=b"fixture";pointer=photo_pointer("C000001",sha(data))
+            path=root/pointer;path.parent.mkdir(parents=True);path.write_bytes(data)
+            self.assertEqual(retain_approved_pointer(menu,{"photo":pointer},"C000001"),pointer)
+            path.unlink()
+            with self.assertRaises(ValueError):retain_approved_pointer(menu,{"photo":pointer},"C000001")
+
 if __name__=="__main__":unittest.main()

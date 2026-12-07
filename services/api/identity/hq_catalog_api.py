@@ -455,6 +455,24 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
 
+    @app.get("/api/v1/hq/catalog/product-photo/{product}/current", include_in_schema=False)
+    def current_product_photo(request:Request,product:str):
+        actor(request,"draft")
+        from fastapi.responses import Response
+        from bsv_product_media import eligible,read_file
+        from bsv_collab import _media_file
+        path,_=active_source()
+        try:
+            row=eligible(rows_for(path),product)
+            file=_media_file(product,row["fields"].get("成品图文件名"))
+            if file is None:raise ValueError("missing approved photo")
+            raw=read_file(file,12*1024*1024)
+            import mimetypes
+            mime=mimetypes.guess_type(file.name)[0]
+            if mime not in {"image/jpeg","image/png","image/webp"}:raise ValueError("invalid image")
+        except (ValueError,OSError):fail("PHOTO_UNAVAILABLE","没有已核验的出品图。",404)
+        return Response(raw,media_type=mime,headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+
     @app.post("/api/v1/hq/catalog/product-photo", include_in_schema=False)
     async def product_photo(request: Request):
         entity,tr=await run_in_threadpool(actor,request,"draft")
