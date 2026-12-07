@@ -338,6 +338,10 @@ function renderDrafts(){
  const action=approvalAction(x);if(action)box.append(el("p","下一步："+action,"small"));
  const copyOnly=x.kind==="edit"&&["C","K"].includes(x.domain)&&Object.keys(x.fields||{}).length>0&&Object.keys(x.fields||{}).every(k=>publicCopyFields.has(k));
  if(copyOnly)box.append(el("p",x.status==="RAW_REVISION_ACTIVE"?"中央资料已生效；本记录不证明顾客酒单已更新，请核对独立菜单发布回执及实际酒单。":"本次为顾客文案变更；资料审核与顾客菜单发布是两个独立步骤。","small"));
+ if(x.kind==="edit"&&x.domain==="C"&&x.status==="RAW_REVISION_ACTIVE"&&Object.keys(x.fields||{}).some(k=>["商品名称","英文名称","标注售价","销售系列","L1","L2","L3","L4","酒精属性"].includes(k))){
+  box.append(el("p","中央共享资料已更新。若原商品在售，请刷新后在上下架页面核对差异，使用重新核准流程同步销售端；未获批准不自动发布。","small"));
+  if(caps.sale&&caps.draft){const b=el("button","查看销售复核");b.type="button";b.className="secondary";b.onclick=run(async()=>{if(pending||hasUnsaved()||hasUnsavedSale()){say("先完成或取消其他未提交操作，再刷新销售版本。",true);return;}await refresh();if(!active||!caps.sale||!caps.draft)return;showPane("sales");$("saleSearch").value=x.record_id;renderSaleRows();});box.append(b);}
+ }
  const meta=el("details");meta.append(el("summary","记录详情"),el("p","编号："+(x.record_id||x.id)),el("p","提交者："+x.created_by+" · "+x.created_at));box.append(meta);
  if(x.preview?.changes?.cell_review){const detail=el("details");detail.append(el("summary","查看完整逐格差异"));renderCellReview(detail,x.preview.changes.cell_review);box.append(detail);}
  if(x.fields)for(const [k,v] of Object.entries(x.fields)){const fact=x.sale_facts?.[k];box.append(el("p",fact?k+" · "+fact.name+" · "+(fact.price_cents===null?"无有效价格":"¥"+(fact.price_cents/100).toFixed(2))+" · "+(v==="LIST"?"上架":"下架"):k+"："+v));}
@@ -363,7 +367,7 @@ $("submitExcel").onclick=run(async()=>{if(!excel)throw Error("请先预览。");
 $("loadDrafts").onclick=run(drafts);$("loadVersions").onclick=run(async()=>{const d=await call("/versions");$("versions").replaceChildren();for(const x of d.items){const b=el("button",x.sha256+" · "+x.imported_at);b.type="button";b.className="catalog-record secondary";b.disabled=x.sha256===active;b.onclick=()=>{$("targetSha").value=x.sha256;$("rollbackReason").focus();};$("versions").append(b);}});$("rollback").onsubmit=run(async()=>{await call("/drafts","POST",{kind:"rollback",baseline_sha256:active,record_id:$("targetSha").value,reason:$("rollbackReason").value});say("恢复申请已提交；未切换活动版本。");await drafts();});
 function renderSaleSelection(){
  const out=$("saleSelection");out.replaceChildren();
- for(const [id,action] of [["saleList","上架"],["saleUnlist","下架"]])for(const key of tokens(id)){const item=saleItems.find(x=>x.id===key);const b=el("button",action+" · "+(item?.name||key)+" · 移除");b.type="button";b.className="catalog-selection secondary";b.onclick=()=>{$(id).value=tokens(id).filter(x=>x!==key).join(" ");renderSaleSelection();renderSaleRows();};out.append(b);}
+ for(const [id,action] of [["saleList","上架"],["saleUnlist","下架"]])for(const key of tokens(id)){const item=saleItems.find(x=>x.id===key);const b=el("button",(action==="上架"&&item?.listed&&item?.changed?"重新核准":action)+" · "+(item?.name||key)+" · 移除");b.type="button";b.className="catalog-selection secondary";b.onclick=()=>{$(id).value=tokens(id).filter(x=>x!==key).join(" ");renderSaleSelection();renderSaleRows();};out.append(b);}
  const count=tokens("saleList").length+tokens("saleUnlist").length;
  if(!count)out.append(el("p","请从上方商品列表选择操作。"));
  $("saleSubmit").disabled=!saleReady||!count||!active||!caps.sale||!caps.draft;
@@ -372,7 +376,8 @@ function renderSaleRows(){
  const term=$("saleSearch").value.trim().toLocaleLowerCase();const rows=$("saleRows");rows.replaceChildren();
  for(const x of saleItems.filter(x=>[x.name,x.id].some(v=>String(v||"").toLocaleLowerCase().includes(term)))){
   const line=el("div");line.className="catalog-sale-row";const info=el("div");info.append(el("strong",x.name),el("p",(x.price_cents===null?"未定价":"¥"+(x.price_cents/100).toFixed(2))+" · "+(x.changed?"原在售资料有变更":x.listed?"已上架":"未上架")));line.append(info);
-  for(const [field,label] of [["saleList","上架"],["saleUnlist","下架"]]){const b=el("button",label);b.type="button";b.className="secondary";b.disabled=!saleReady||(field==="saleList"&&x.price_cents===null);b.setAttribute("aria-pressed",String(tokens(field).includes(x.id)));b.onclick=()=>{const other=field==="saleList"?"saleUnlist":"saleList";$(other).value=tokens(other).filter(k=>k!==x.id).join(" ");$(field).value=[...new Set([...tokens(field),x.id])].join(" ");renderSaleSelection();renderSaleRows();};line.append(b);}rows.append(line);
+  if(x.listed&&x.changed){const oldPrice=Number.isInteger(x.approved_price_cents)?"¥"+(x.approved_price_cents/100).toFixed(2):"原核准价格未返回";info.append(el("p","原核准："+(x.approved_name||"原核准名称未返回")+" · "+oldPrice,"small"));info.append(el("p","需确认本次资料变更；重新核准保留在售，不自动下架。","small"));}
+  for(const [field,label] of [["saleList",x.listed?(x.changed?"重新核准":"保持在售"):"上架"],["saleUnlist","下架"]]){const b=el("button",label);b.type="button";b.className="secondary";b.disabled=!saleReady||(field==="saleList"&&x.price_cents===null);b.setAttribute("aria-pressed",String(tokens(field).includes(x.id)));b.onclick=()=>{const other=field==="saleList"?"saleUnlist":"saleList";$(other).value=tokens(other).filter(k=>k!==x.id).join(" ");$(field).value=[...new Set([...tokens(field),x.id])].join(" ");renderSaleSelection();renderSaleRows();};line.append(b);}rows.append(line);
  }
  if(!rows.children.length)rows.append(el("p","未找到匹配的商品。"));
 }
@@ -380,7 +385,8 @@ async function sales(){
  saleReady=false;renderSaleSelection();const seq=++saleSeq,source=active;$("saleState").textContent="正在核验销售状态…";
  try{const d=await call("/sales");if(seq!==saleSeq||source!==active)return;if(d.raw_sha256!==active)throw Error("商品活动版本已更新，请刷新全部数据。");
  saleItems=d.items||[];saleReady=!d.pending_release_id;
- $("saleState").textContent=(d.sale_release_id?"已有批准的销售版本":"首次销售接管尚未完成")+(d.pending_release_id?" · 正在发布，请勿重复提交":"");
+ const changed=saleItems.filter(x=>x.listed&&x.changed).length;
+ $("saleState").textContent=(d.sale_release_id?"已有批准的销售版本":"首次销售接管尚未完成")+(changed?" · "+changed+" 款在售资料已改变，需明确重新核准或下架":"")+(d.pending_release_id?" · 正在发布，请勿重复提交":"");
  renderSaleRows();renderSaleSelection();
  }catch(error){if(seq===saleSeq){saleReady=false;saleItems=[];$("saleRows").replaceChildren();$("saleState").textContent="销售状态暂不可用："+detailError(error);renderSaleSelection();}throw error;}
 }

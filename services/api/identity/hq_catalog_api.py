@@ -528,7 +528,10 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         old=active[3] if active else {}
         return {"raw_sha256":digest,"sale_release_id":active[0] if active else None,"sale_source_sha256":active[1].strip() if active else None,
                 "pending_release_id":pending[0] if pending else None,
-                "items":[{"id":k,"name":v["name"],"price_cents":v["price_cents"],"listed":k in old,"changed":k in old and old[k]!=v} for k,v in current.items()]}
+                "items":[{"id":k,"name":v["name"],"price_cents":v["price_cents"],"listed":k in old,"changed":k in old and old[k]!=v,
+                          "approved_name":old[k].get("name") if k in old else None,
+                          "approved_price_cents":old[k].get("price_cents") if k in old else None}
+                         for k,v in current.items()]}
 
     @app.get("/api/v1/hq/catalog/versions", include_in_schema=False)
     def versions(request:Request):

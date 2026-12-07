@@ -51,7 +51,7 @@ def test_catalog_operator_workflow(width):
             return respond({"status":"PREVIEW_ONLY","item":{"product_id":"C000001","name":"测试成品","story":"新顾客文案"}})
         if path.endswith("/sales"):
             if not sale_available:return respond({"detail":{"message":"测试销售错误"}},503)
-            return respond({"raw_sha256":SHA,"sale_release_id":"fixture","pending_release_id":None,"items":[{"id":"C000001","name":"测试成品","price_cents":10000,"listed":False,"changed":False}]})
+            return respond({"raw_sha256":SHA,"sale_release_id":"fixture","pending_release_id":None,"items":[{"id":"C000001","name":"测试成品","price_cents":10000,"listed":True,"changed":True,"approved_name":"原核准名称","approved_price_cents":8800}]})
         if path.endswith("/drafts"):
             if req.request.method=="POST":
                 payload=req.request.post_data_json
@@ -143,8 +143,10 @@ def test_catalog_operator_workflow(width):
         page.get_by_role("button",name="上下架",exact=True).click()
         page.locator("#saleRefresh").click()
         expect(page.locator("#saleRows")).to_contain_text("测试成品")
-        page.locator("#saleRows").get_by_role("button",name="上架",exact=True).click()
-        expect(page.locator("#saleSelection")).to_contain_text("上架 · 测试成品")
+        expect(page.locator("#saleRows")).to_contain_text("原核准名称")
+        expect(page.locator("#saleRows")).to_contain_text("¥88.00")
+        page.locator("#saleRows").get_by_role("button",name="重新核准",exact=True).click()
+        expect(page.locator("#saleSelection")).to_contain_text("重新核准 · 测试成品")
         page.locator("#saleReason").fill("本次测试申请商品上架")
         page.locator("#saleSubmit").click()
         expect(page.locator("#notice")).to_contain_text("test-draft-3")

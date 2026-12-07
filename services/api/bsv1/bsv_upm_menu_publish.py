@@ -67,6 +67,7 @@ def prepare(policy, draft_id, outdir):
     from bsv_v9_import import unpack_v9
     root=Path(policy["draft_root"])
     draft=read_draft(root,draft_id);require_grants(draft)
+    if draft.get("legal_entity")!=policy["legal_entity"]:raise ValueError("draft legal scope differs")
     rec=json.loads(file_bytes(root/(draft_id+".release.json")))
     active=active_sha()
     source=assert_source(active,root,Path(policy["catalog_dir"]))
@@ -128,7 +129,9 @@ def apply(policy, draft_id, outdir, authorization_path):
     if (data["draft_id"]!=draft_id or data["legal_entity"]!=policy["legal_entity"] or data["public_menu_json"]!=policy["public_menu_json"]
         or data["public_menu_url"]!=policy["public_menu_url"] or digest(data["candidate"])!=data["candidate_digest"]
         or digest(data["previous"])!=data["previous_digest"] or active_sha()!=data["active_sha"]):raise ValueError("candidate or canonical source changed")
-    require_grants(read_draft(Path(policy["draft_root"]),draft_id))
+    draft=read_draft(Path(policy["draft_root"]),draft_id)
+    if draft.get("legal_entity")!=policy["legal_entity"]:raise ValueError("draft legal scope differs")
+    require_grants(draft)
     path=checked_menu(policy["public_menu_json"]);current=json.loads(file_bytes(path))
     result={"draft_id":draft_id,"candidate_digest":data["candidate_digest"],"active_sha":data["active_sha"]}
     if digest(current)==data["previous_digest"]:
@@ -189,6 +192,9 @@ def main():
     args=p.parse_args()
     if os.geteuid()!=0 or not re.fullmatch(r"[a-f0-9]{32}",args.draft_id):raise SystemExit("trusted operator and draft ID required")
     os.umask(0o077)
+    # Verify the policy's parent path is also trusted before the existing
+    # policy parser validates actual deployed Git identity and expiry.
+    root_json(args.policy)
     policy=original_policy(args.policy)
     if policy.get("upm_copy_enabled") is not True or policy.get("upm_shared_worker_lock_verified") is not True:raise SystemExit("UPM not authorized; verify sole writer and shared lock after P00")
     if policy.get("status")!="APPROVED_PRODUCTION_CATALOG":raise SystemExit("production policy required")
