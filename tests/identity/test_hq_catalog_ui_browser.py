@@ -188,5 +188,8 @@ def test_catalog_operator_workflow(width):
         assert submitted[-1]["kind"]=="create" and submitted[-1]["record_id"]==""
         assert submitted[-1]["fields"]=={"商品名称":"测试新增商品"}
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+        page.goto("https://bsv-ux.test/hq/catalog?product=C000001")
+        expect(page.locator("#productWorkspaceTitle")).to_contain_text("测试成品")
+        expect(page.locator("#productWorkspaceId")).to_contain_text("C000001")
         assert not errors
         browser.close()

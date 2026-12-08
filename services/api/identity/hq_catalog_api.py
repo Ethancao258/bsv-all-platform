@@ -490,6 +490,8 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             fail("BAD_QUERY","请选择正式商品编号。",422)
         _,digest=active_source()
         result=product_workflow_rows(list_drafts(private_root(),entity),record_id)
+        _,after=active_source()
+        if after!=digest:fail("STALE_BASELINE","查询期间活动版本改变，请重新核对。")
         return {"active_sha256":digest,"items":result}
 
     @app.get("/api/v1/hq/catalog/product-public-readback", include_in_schema=False)
@@ -727,7 +729,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             if exc.status != 403:
                 raise
             entity,_ = actor(request,"review")
-        if record_id and not re.fullmatch(r"[CPMK RQT][0-9]{6}".replace(" ",""),record_id):fail("BAD_QUERY","商品编号无效。",422)
+        if record_id and not re.fullmatch(r"[CPMKRQT][0-9]{6}",record_id):fail("BAD_QUERY","商品编号无效。",422)
         return {"items":[x for x in list_drafts(private_root(),entity) if not x["kind"].startswith("knowledge_") and (not record_id or product_draft_matches(x,record_id))][:100]}
 
     @app.get("/api/v1/hq/catalog/requests/{request_id}", include_in_schema=False)
