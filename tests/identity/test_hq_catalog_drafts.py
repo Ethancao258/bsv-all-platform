@@ -195,3 +195,10 @@ def test_product_workspace_filters_only_exact_registered_draft_and_public_fields
     assert m.public_product_readback(menu,"C000001")["item"]=={"name":"fixture","story":"public","reference_price":{"amount":88,"currency":"CNY"}}
     assert m.public_product_readback(menu,"C000002")["item"] is None
     with pytest.raises(ValueError):m.public_product_readback({**menu,"items":menu["items"]*2},"C000001")
+
+def test_unified_manager_target_fixed_ids_only():
+    assert m.unified_manager_target({"id":"C000001"})=="/hq/catalog?product=C000001"
+    assert m.unified_manager_target({"product_id":"P000002"})=="/hq/catalog?product=P000002"
+    assert m.unified_manager_target({"new":"K"})=="/hq/catalog?new=K"
+    assert m.unified_manager_target({"id":"C000001","product":"C000002"})=="/hq/catalog"
+    assert m.unified_manager_target({"id":"https://example.invalid","next":"https://example.invalid"})=="/hq/catalog"

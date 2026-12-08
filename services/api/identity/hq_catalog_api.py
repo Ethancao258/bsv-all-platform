@@ -340,6 +340,16 @@ def list_drafts(root, entity):
             output.append(data)
     return sorted(output, key=lambda x:x["created_at"], reverse=True)
 
+def unified_manager_target(params):
+    # Only known fixed IDs and create-domain choices, never arbitrary redirect URLs.
+    from urllib.parse import urlencode
+    values=[params.get(k) for k in ("product","product_id","id") if params.get(k)]
+    if values and len(set(values))==1 and re.fullmatch(r"[CPK][0-9]{6}",values[0]):
+        return "/hq/catalog?"+urlencode({"product":values[0]})
+    if not values and params.get("new") in {"C","P","K"}:
+        return "/hq/catalog?"+urlencode({"new":params.get("new")})
+    return "/hq/catalog"
+
 def product_draft_matches(row,record_id):
     return row.get("record_id")==record_id or (row.get("kind")=="sale" and record_id in (row.get("fields") or {}))
 
@@ -443,6 +453,16 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
     def require_sale_action(request,entity):
         if not can_action(request,entity,"hq.catalog.sale"):fail("SALE_FORBIDDEN","需要总部销售上架权限。",403)
 
+    @app.get("/recipes/manage/", include_in_schema=False)
+    @app.get("/recipes/manage", include_in_schema=False)
+    def unified_manager_alias(request:Request):
+        # Only route here after the existing production executor has verified
+        # actual data migration, one write authority and the old nginx location.
+        if os.getenv("BSV_HQ_UNIFIED_MANAGER_ENTRY")!="1":
+            fail("MANAGER_ALIAS_NOT_ENABLED","旧入口尚未正式接管。",503)
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(unified_manager_target(request.query_params),status_code=302,headers={"Cache-Control":"no-store"})
+
     @app.get("/hq/catalog", include_in_schema=False)
     def page():
         # Shell contains no sensitive data; all APIs require live authorization.
@@ -466,6 +486,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 "entry_readiness":entry_readiness(path),
                 "capabilities":{**{k:can_action(request,entity,a) and can_action(request,entity,"hq.catalog.confidential") for k,a in ACTIONS.items() if k!="read"}, "sale":os.getenv("BSV_APP_ENV")=="production" and can_action(request,entity,"hq.catalog.sale")},
                 "product_photo_ready":__import__("bsv_product_media").readiness(),
+                "unified_manager_entry":os.getenv("BSV_HQ_UNIFIED_MANAGER_ENTRY")=="1",
                 "activation":("PRODUCTION" if os.getenv("BSV_APP_ENV")=="production" else "ISOLATED_RAW_ONLY")}
 
     @app.get("/api/v1/hq/catalog/records", include_in_schema=False)

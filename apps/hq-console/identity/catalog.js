@@ -185,13 +185,13 @@ async function refresh(){
  if(!allowDiscard()||(hasUnsavedSale()&&!confirm("尚有未提交的上下架选择，是否放弃？")))return;
  setAccess("pending");$("catalogLogin").hidden=true;document.querySelector(".catalog-main").classList.remove("catalog-login-only");closeRecovery();$("saleReason").value="";active="";caps={};entryReadiness={id_ready:false,recalculator_configured:false,release_verified:false};excel=null;allowedFields=[];recordSeq++;clearEditor();clearSales();$("records").replaceChildren();$("submitExcel").disabled=true;$("source").textContent="正在核验";$("saleTab").hidden=true;showPane("products");
  $("preview").disabled=true;$("file").disabled=true;$("loadDrafts").disabled=true;$("rollback").querySelector("button").disabled=true;
- const data=await call("/status");active=data.active_sha256;caps=data.capabilities||{};productPhotoReady=data.product_photo_ready===true;actor=data.actor;setAccess("ready",data);
+ const data=await call("/status");active=data.active_sha256;caps=data.capabilities||{};productPhotoReady=data.product_photo_ready===true;actor=data.actor;setAccess("ready",data);$("recipeMaintenanceLink").hidden=data.unified_manager_entry===true;
  $("saleTab").hidden=!caps.sale||!caps.draft;$("mediaAuditBtn").hidden=!caps.draft;
  $("preview").disabled=!caps.draft;$("file").disabled=!caps.draft;$("rollback").querySelector("button").disabled=!caps.draft;
  $("loadDrafts").disabled=!caps.draft&&!caps.review;
  $("source").textContent="活动版本："+active+" · 当前管理者："+data.actor;
  entryReadiness=data.entry_readiness||{id_ready:false,recalculator_configured:false,release_verified:false};categoryCounts=data.counts||{};renderCategories();
- $("publicationState").textContent=entryReadiness.release_verified?"正式发布已验证。":"正式发布尚未验收。现有制作说明请在制作标准维护中录入；不要批量录入新商品。"+(!entryReadiness.id_ready?" 自动编号待核验。":"")+(!entryReadiness.recalculator_configured?" 公式重算未配置。":"");$("counts").replaceChildren(...Object.keys(labels).map(k=>{let box=el("div",labels[k]);box.append(el("strong",data.counts[k]??0));return box;}));
+ $("publicationState").textContent=entryReadiness.release_verified?"正式发布链路已核验；每项修改仍需确认实际生效。":"当前正式发布尚未验收。可以在有权限的区域维护资料；请勿将草稿当成已生效。"+(!entryReadiness.id_ready?" 自动编号待核验。":"")+(!entryReadiness.recalculator_configured?" 公式重算未配置。":"");$("counts").replaceChildren(...Object.keys(labels).map(k=>{let box=el("div",labels[k]);box.append(el("strong",data.counts[k]??0));return box;}));
  const requestedProduct=initialProduct,requestedNew=initialNew;
  if(requestedProduct||requestedNew){$("domain").value=requestedProduct?requestedProduct[0]:requestedNew;priorDomain=$("domain").value;$("search").value=requestedProduct||"";}
  offset=0;await records(requestedProduct);
