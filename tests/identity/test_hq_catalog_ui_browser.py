@@ -146,6 +146,9 @@ def test_catalog_operator_workflow(width):
         assert len(submitted)==1
         assert submitted[-1]["fields"]=={"配方文字":"更新标准"}
         page.get_by_role("button",name="商品与套餐",exact=True).click()
+        if page.locator("#backList").is_visible():
+            page.locator("#backList").click()
+        expect(page.locator("#domain")).to_be_visible()
         page.locator("#domain").select_option("Q")
         expect(page.locator("#records")).to_contain_text("测试报价")
         page.locator("#records button").click()
@@ -175,6 +178,9 @@ def test_catalog_operator_workflow(width):
         assert submitted[-1]["fields"]=={"C000001":"LIST"}
         assert submitted[-1]["baseline_sha256"]==SHA
         page.get_by_role("button",name="商品与套餐",exact=True).click()
+        if page.locator("#backList").is_visible():
+            page.locator("#backList").click()
+        expect(page.locator("#domain")).to_be_visible()
         page.locator("#domain").select_option("C")
         expect(page.locator("#records")).to_contain_text("测试成品")
         page.locator("#newBtn").click()
