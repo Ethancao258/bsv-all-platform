@@ -455,6 +455,31 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
 
+    @app.get("/api/v1/hq/catalog/product-links", include_in_schema=False)
+    def product_links(request:Request,record_id:str):
+        actor(request,"draft")
+        if not re.fullmatch(r"[CPK][0-9]{6}",record_id):
+            fail("BAD_QUERY","请选择正式商品编号。",422)
+        from bsv_hq_ids import repository
+        from bsv_catalog_live import live_enabled
+        if not live_enabled():fail("SOURCE_NOT_CONFIGURED","正式目录尚未接通。",503)
+        path,digest=active_source()
+        rows=rows_for(path)
+        if not any(r["id"]==record_id for key,group in rows.items() if key.startswith(record_id[0]+"_") for r in group):
+            fail("NOT_FOUND","商品不在当前正式目录。",404)
+        with repository()._connection() as conn,conn.cursor() as cur:
+            cur.execute("SELECT source_sha256 FROM catalog.active_content WHERE singleton_id=1")
+            current=cur.fetchone()
+            if not current or current[0].strip()!=digest:fail("STALE_BASELINE","正式主库版本已更新。")
+            column="slot_bundle_id" if record_id.startswith("K") else "candidate_product_id"
+            cur.execute("SELECT s.slot_bundle_id,b.name_zh,s.slot_name,s.quantity,s.candidate_product_id FROM catalog.bundle_slot s JOIN catalog.bundle b ON b.bundle_id=s.slot_bundle_id AND b._source_sha256=s._source_sha256 WHERE s."+column+"=%s AND s._source_sha256=%s ORDER BY s.slot_bundle_id,s.slot_number,s.slot_row_id",(record_id,digest))
+            items=[{"bundle_id":r[0],"name":r[1],"slot_name":r[2],"quantity":str(r[3]) if r[3] is not None else None,"candidate_id":r[4]} for r in cur.fetchall()]
+            cur.execute("SELECT count(*) FROM catalog.bundle_slot WHERE _source_sha256=%s AND (candidate_product_id IS NULL OR btrim(candidate_product_id)='')"+(" AND slot_bundle_id=%s" if record_id.startswith("K") else ""),(digest,record_id) if record_id.startswith("K") else (digest,))
+            unresolved=cur.fetchone()[0]
+        _,after=active_source()
+        if after!=digest:fail("STALE_BASELINE","查询期间正式目录更新，请刷新。")
+        return {"active_sha256":digest,"items":items,"unresolved_slots":unresolved,"status":"REGISTERED_LINKS_ONLY"}
+
     @app.get("/api/v1/hq/catalog/product-media-audit", include_in_schema=False)
     def product_media_audit(request:Request):
         actor(request,"draft")
