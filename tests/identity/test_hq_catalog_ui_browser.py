@@ -49,6 +49,12 @@ def test_catalog_operator_workflow(width):
             payload=req.request.post_data_json
             assert authorized and payload=={"record_id":"C000001","baseline_sha256":SHA,"fields":{"产品故事":"新顾客文案"}}
             return respond({"status":"PREVIEW_ONLY","item":{"product_id":"C000001","name":"测试成品","story":"新顾客文案"}})
+        if path.endswith("/product-workflow"):
+            return respond({"active_sha256":SHA,"items":[]})
+        if path.endswith("/product-public-readback"):
+            return respond({"observed_at":"fixture","item":{"name":"测试成品","story":"公开旧介绍","reference_price":{"amount":88,"currency":"CNY"}}})
+        if path.endswith("/product-links"):
+            return respond({"active_sha256":SHA,"items":[{"bundle_id":"K000001","name":"测试关联套餐","slot_name":"任选一杯","quantity":"1","candidate_id":"C000001"}],"unresolved_slots":1})
         if path.endswith("/sales"):
             if not sale_available:return respond({"detail":{"message":"测试销售错误"}},503)
             return respond({"raw_sha256":SHA,"sale_release_id":"fixture","pending_release_id":None,"items":[{"id":"C000001","name":"测试成品","price_cents":10000,"listed":True,"changed":True,"approved_name":"原核准名称","approved_price_cents":8800}]})
@@ -90,6 +96,15 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#saleState")).to_contain_text("测试销售错误")
         page.locator("#records button").click()
         expect(page.locator("#editTitle")).to_have_text("测试成品")
+        expect(page.locator("#productWorkspace")).to_contain_text("C000001")
+        expect(page.locator("#workspaceLinks")).to_contain_text("测试关联套餐")
+        expect(page.locator("#workspaceFacts")).to_contain_text("¥100")
+        expect(page.locator("#workspaceFacts")).to_contain_text("暂不可核验")
+        page.locator("#workspacePublicCheck").click()
+        expect(page.locator("#workspacePublicResult")).to_contain_text("公开旧介绍")
+        expect(page.locator("#workspacePublicResult")).to_contain_text("88")
+        page.locator("#workspaceTasks").get_by_role("button",name="价格与销售",exact=False).click()
+        expect(page.locator('[data-field="标注售价"]')).to_be_visible()
         expect(page.locator("#editorHelp strong")).to_have_text("选择需要修改的分类")
         expect(page.locator("#editorHelp small")).to_be_visible()
         page.get_by_role("button",name="顾客菜单资料",exact=True).click()
@@ -126,9 +141,14 @@ def test_catalog_operator_workflow(width):
         assert len(submitted)==1
         page.get_by_role("button",name="核对并继续").click()
         expect(page.locator("#notice")).to_contain_text("test-draft-1")
+        expect(page.locator("#workspaceReceipt")).to_contain_text("test-draft-1")
+        expect(page.locator("#editTitle")).to_be_visible()
         assert len(submitted)==1
         assert submitted[-1]["fields"]=={"配方文字":"更新标准"}
         page.get_by_role("button",name="商品与套餐",exact=True).click()
+        if page.locator("#backList").is_visible():
+            page.locator("#backList").click()
+        expect(page.locator("#domain")).to_be_visible()
         page.locator("#domain").select_option("Q")
         expect(page.locator("#records")).to_contain_text("测试报价")
         page.locator("#records button").click()
@@ -158,6 +178,9 @@ def test_catalog_operator_workflow(width):
         assert submitted[-1]["fields"]=={"C000001":"LIST"}
         assert submitted[-1]["baseline_sha256"]==SHA
         page.get_by_role("button",name="商品与套餐",exact=True).click()
+        if page.locator("#backList").is_visible():
+            page.locator("#backList").click()
+        expect(page.locator("#domain")).to_be_visible()
         page.locator("#domain").select_option("C")
         expect(page.locator("#records")).to_contain_text("测试成品")
         page.locator("#newBtn").click()
@@ -171,5 +194,8 @@ def test_catalog_operator_workflow(width):
         assert submitted[-1]["kind"]=="create" and submitted[-1]["record_id"]==""
         assert submitted[-1]["fields"]=={"商品名称":"测试新增商品"}
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth+2")
+        page.goto("https://bsv-ux.test/hq/catalog?product=C000001")
+        expect(page.locator("#productWorkspaceTitle")).to_contain_text("测试成品")
+        expect(page.locator("#productWorkspaceId")).to_contain_text("C000001")
         assert not errors
         browser.close()

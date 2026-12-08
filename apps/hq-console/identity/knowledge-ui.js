@@ -20,7 +20,7 @@ status.setAttribute("role","status");status.setAttribute("aria-live","polite");s
 const intro=el("div",undefined,"knowledge-guide");intro.append(el("strong","找产品，按标准制作"),el("small","先确认所在门店，再搜索产品。不要根据其他门店的位置或未核验的预调制作。"));
 const currentStore=el("div",undefined,"knowledge-current-store");currentStore.hidden=true;currentStore.setAttribute("aria-live","polite");
 app.replaceChildren(title,intro,currentStore,context,status,listView,detailView);
-function syncStoreBanner(){currentStore.hidden=!scope;currentStore.replaceChildren();if(scope){currentStore.append(scopeBanner("当前门店："+scope.name,"制作及物料位置按本店读取。"));if(stores.length>1)currentStore.append(btn("切换门店",()=>{context.scrollIntoView({block:"center"});context.querySelector("select")?.focus();}));}}
+function syncStoreBanner(){currentStore.hidden=!scope;currentStore.replaceChildren();if(scope){currentStore.append(scopeBanner("当前门店："+scope.name,"你正在查看"+scope.name+"的资料。若你实际在其他门店工作，请先切换；本店位置和预调状态不可用于其他店。"));if(stores.length>1)currentStore.append(btn("切换门店",()=>{context.scrollIntoView({block:"center"});context.querySelector("select")?.focus();}));}}
 function notice(message,action=null){status.replaceChildren(el("p",message));if(action)status.append(btn(action[0],action[1]));status.hidden=false;}
 function clearNotice(){status.hidden=true;status.replaceChildren();}
 function error(err,retry){stopPremixCheck();detailView.replaceChildren();detailView.hidden=true;if(err.status===401||err.status===403){listView.replaceChildren();listView.hidden=true;context.replaceChildren();stores=[];scope=null;syncStoreBanner();lastDetail=null;notice(err.status===401?"登录已过期，请重新登录后查看资料。":"当前门店无制作资料权限，请联系总部核对授权。",["重新核对权限",loadContext]);if(err.status===401){const a=el("a","前往个人中心登录","action-link");a.href="/staff";status.append(a);}return;}
@@ -39,7 +39,7 @@ function renderContext(){
  const placeholder=el("option","请选择实际工作门店");placeholder.value="";placeholder.disabled=true;select.append(placeholder);
  for(const [i,s] of stores.entries()){const o=el("option",s.name);o.value=String(i);select.append(o);}
  select.value=scope?String(stores.indexOf(scope)):"";select.onchange=()=>{if(select.value!=="")selectStore(stores[Number(select.value)]);};
- const hint=el("small","切换门店将重新读取该店的制作资料和物料位置，并回到标准做法。","knowledge-help");hint.id="knowledgeStoreHelp";select.setAttribute("aria-describedby",hint.id);
+ const hint=el("small","点击哪家店，就查看哪家店的制作和物料位置。切换后会重新读取资料，并回到标准做法。请选择你今天实际工作的门店。","knowledge-help");hint.id="knowledgeStoreHelp";select.setAttribute("aria-describedby",hint.id);
  // Keep a native select for keyboard/screen-reader use; large explicit buttons for busy touch users.
  const choices=el("div",undefined,"knowledge-store-choices");choices.setAttribute("role","group");choices.setAttribute("aria-label","快速选择工作门店");
  for(const s of stores){const b=btn(s.name,()=>selectStore(s));b.setAttribute("aria-pressed",String(Boolean(sameScope(s,scope))));choices.append(b);}

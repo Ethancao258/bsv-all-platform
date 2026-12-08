@@ -340,6 +340,44 @@ def list_drafts(root, entity):
             output.append(data)
     return sorted(output, key=lambda x:x["created_at"], reverse=True)
 
+def unified_manager_target(params):
+    # Only known fixed IDs and create-domain choices, never arbitrary redirect URLs.
+    from urllib.parse import urlencode
+    values=[params.get(k) for k in ("product","product_id","id") if params.get(k)]
+    if values and len(set(values))==1 and re.fullmatch(r"[CPK][0-9]{6}",values[0]):
+        return "/hq/catalog?"+urlencode({"product":values[0]})
+    if not values and params.get("new") in {"C","P","K"}:
+        return "/hq/catalog?"+urlencode({"new":params.get("new")})
+    return "/hq/catalog"
+
+def product_draft_matches(row,record_id):
+    return row.get("record_id")==record_id or (row.get("kind")=="sale" and record_id in (row.get("fields") or {}))
+
+def product_workflow_rows(rows,record_id):
+    from bsv_upm_menu_copy import COPY_INPUTS
+    result=[]
+    for row in rows:
+        if not product_draft_matches(row,record_id):continue
+        kind=row.get("kind","");fields=set(row.get("fields") or {})
+        channel="销售" if kind=="sale" else "制作知识" if kind.startswith("knowledge_") else "图片" if row.get("managed_photo") else "顾客文案" if kind=="edit" and fields and fields<=COPY_INPUTS.get(record_id[0],frozenset()) else "资料"
+        result.append({"id":row["id"],"channel":channel,"status":row.get("status","UNKNOWN")})
+    return result
+
+def public_product_readback(data,record_id):
+    if not isinstance(data,dict) or data.get("schema")!="bsv.public-menu.v2" or not isinstance(data.get("items"),list):
+        raise ValueError("invalid public menu")
+    rows=[x for x in data["items"] if isinstance(x,dict) and x.get("product_id")==record_id]
+    if len(rows)>1:raise ValueError("ambiguous public product")
+    item=None
+    if rows:
+        row=rows[0]
+        if row.get("kind")!=("prepared" if record_id[0]=="C" else "bundle"):raise ValueError("public kind mismatch")
+        item={k:v for k in ("name","name_en","flavor","public_flavor","story","description","photo") if isinstance((v:=row.get(k)),str)}
+        price=row.get("reference_price")
+        if isinstance(price,dict):
+            item["reference_price"]={k:price[k] for k in ("amount","currency") if k in price and type(price[k]) in (str,int,float)}
+    return {"item":item,"sale_release_id":data.get("sale_release_id"),"source_sha256":data.get("source_sha256")}
+
 def review_draft(root, key, entity, actor, body, active):
     if not DRAFT_ID.fullmatch(key) or body.decision not in {"approve","reject"}:
         fail("INVALID_REVIEW", "审核动作或草稿编号无效。", 422)
@@ -415,6 +453,16 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
     def require_sale_action(request,entity):
         if not can_action(request,entity,"hq.catalog.sale"):fail("SALE_FORBIDDEN","需要总部销售上架权限。",403)
 
+    @app.get("/recipes/manage/", include_in_schema=False)
+    @app.get("/recipes/manage", include_in_schema=False)
+    def unified_manager_alias(request:Request):
+        # Only route here after the existing production executor has verified
+        # actual data migration, one write authority and the old nginx location.
+        if os.getenv("BSV_HQ_UNIFIED_MANAGER_ENTRY")!="1":
+            fail("MANAGER_ALIAS_NOT_ENABLED","旧入口尚未正式接管。",503)
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse(unified_manager_target(request.query_params),status_code=302,headers={"Cache-Control":"no-store"})
+
     @app.get("/hq/catalog", include_in_schema=False)
     def page():
         # Shell contains no sensitive data; all APIs require live authorization.
@@ -438,6 +486,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
                 "entry_readiness":entry_readiness(path),
                 "capabilities":{**{k:can_action(request,entity,a) and can_action(request,entity,"hq.catalog.confidential") for k,a in ACTIONS.items() if k!="read"}, "sale":os.getenv("BSV_APP_ENV")=="production" and can_action(request,entity,"hq.catalog.sale")},
                 "product_photo_ready":__import__("bsv_product_media").readiness(),
+                "unified_manager_entry":os.getenv("BSV_HQ_UNIFIED_MANAGER_ENTRY")=="1",
                 "activation":("PRODUCTION" if os.getenv("BSV_APP_ENV")=="production" else "ISOLATED_RAW_ONLY")}
 
     @app.get("/api/v1/hq/catalog/records", include_in_schema=False)
@@ -454,6 +503,54 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         data = [x for x in data if any(q in str(value or "").casefold() for value in
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
+
+    @app.get("/api/v1/hq/catalog/product-workflow", include_in_schema=False)
+    def product_workflow(request:Request,record_id:str):
+        entity,_=actor(request,"draft")
+        if not re.fullmatch(r"[CPK][0-9]{6}",record_id):
+            fail("BAD_QUERY","请选择正式商品编号。",422)
+        _,digest=active_source()
+        result=product_workflow_rows(list_drafts(private_root(),entity),record_id)
+        _,after=active_source()
+        if after!=digest:fail("STALE_BASELINE","查询期间活动版本改变，请重新核对。")
+        return {"active_sha256":digest,"items":result}
+
+    @app.get("/api/v1/hq/catalog/product-public-readback", include_in_schema=False)
+    def product_public_readback(request:Request,record_id:str):
+        actor(request,"draft")
+        if not re.fullmatch(r"[CK][0-9]{6}",record_id):
+            fail("BAD_QUERY","请选择正式成品或套餐。",422)
+        url=os.getenv("BSV_HQ_PUBLIC_MENU_READBACK_URL","").strip()
+        if not url:fail("PUBLIC_READBACK_NOT_CONFIGURED","尚未登记正式顾客酒单HTTPS数据入口。",503)
+        from bsv_upm_menu_publish import live_readback
+        try:result=public_product_readback(live_readback(url),record_id)
+        except (ValueError,OSError,KeyError,TypeError):fail("PUBLIC_READBACK_UNAVAILABLE","无法核验正式顾客酒单。",503)
+        return {**result,"observed_at":now()}
+
+    @app.get("/api/v1/hq/catalog/product-links", include_in_schema=False)
+    def product_links(request:Request,record_id:str):
+        actor(request,"draft")
+        if not re.fullmatch(r"[CPK][0-9]{6}",record_id):
+            fail("BAD_QUERY","请选择正式商品编号。",422)
+        from bsv_hq_ids import repository
+        from bsv_catalog_live import live_enabled
+        if not live_enabled():fail("SOURCE_NOT_CONFIGURED","正式目录尚未接通。",503)
+        path,digest=active_source()
+        rows=rows_for(path)
+        if not any(r["id"]==record_id for key,group in rows.items() if key.startswith(record_id[0]+"_") for r in group):
+            fail("NOT_FOUND","商品不在当前正式目录。",404)
+        with repository()._connection() as conn,conn.cursor() as cur:
+            cur.execute("SELECT source_sha256 FROM catalog.active_content WHERE singleton_id=1")
+            current=cur.fetchone()
+            if not current or current[0].strip()!=digest:fail("STALE_BASELINE","正式主库版本已更新。")
+            column="slot_bundle_id" if record_id.startswith("K") else "candidate_product_id"
+            cur.execute("SELECT s.slot_bundle_id,b.name_zh,s.slot_name,s.quantity,s.candidate_product_id FROM catalog.bundle_slot s JOIN catalog.bundle b ON b.bundle_id=s.slot_bundle_id AND b._source_sha256=s._source_sha256 WHERE s."+column+"=%s AND s._source_sha256=%s ORDER BY s.slot_bundle_id,s.slot_number,s.slot_row_id",(record_id,digest))
+            items=[{"bundle_id":r[0],"name":r[1],"slot_name":r[2],"quantity":str(r[3]) if r[3] is not None else None,"candidate_id":r[4]} for r in cur.fetchall()]
+            cur.execute("SELECT count(*) FROM catalog.bundle_slot WHERE _source_sha256=%s AND (candidate_product_id IS NULL OR btrim(candidate_product_id)='')"+(" AND slot_bundle_id=%s" if record_id.startswith("K") else ""),(digest,record_id) if record_id.startswith("K") else (digest,))
+            unresolved=cur.fetchone()[0]
+        _,after=active_source()
+        if after!=digest:fail("STALE_BASELINE","查询期间正式目录更新，请刷新。")
+        return {"active_sha256":digest,"items":items,"unresolved_slots":unresolved,"status":"REGISTERED_LINKS_ONLY"}
 
     @app.get("/api/v1/hq/catalog/product-media-audit", include_in_schema=False)
     def product_media_audit(request:Request):
@@ -644,7 +741,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             return {"items":[{"sha256":r[0].strip(),"version":r[1],"status":r[2],"imported_at":r[3].isoformat()} for r in cur.fetchall()]}
 
     @app.get("/api/v1/hq/catalog/drafts", include_in_schema=False)
-    def drafts(request: Request):
+    def drafts(request: Request,record_id:str=""):
         # Queue visibility is not inherited from the general read-only grant.
         from domains.workforce.identity.core import DomainError
         try:
@@ -653,7 +750,8 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             if exc.status != 403:
                 raise
             entity,_ = actor(request,"review")
-        return {"items":[x for x in list_drafts(private_root(),entity) if not x["kind"].startswith("knowledge_")][:100]}
+        if record_id and not re.fullmatch(r"[CPMKRQT][0-9]{6}",record_id):fail("BAD_QUERY","商品编号无效。",422)
+        return {"items":[x for x in list_drafts(private_root(),entity) if not x["kind"].startswith("knowledge_") and (not record_id or product_draft_matches(x,record_id))][:100]}
 
     @app.get("/api/v1/hq/catalog/requests/{request_id}", include_in_schema=False)
     def get_request_receipt(request: Request,request_id: str,expected_actor: str):

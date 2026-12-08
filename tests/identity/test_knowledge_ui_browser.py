@@ -96,7 +96,7 @@ def test_manager_knowledge_method_and_location(width):
         page.get_by_role("button",name="维护制作方法、物料位置与知识审批").click()
         mount=page.locator("#knowledgeMount")
         expect(mount.get_by_text("1. 物料与器具")).to_be_visible()
-        expect(mount.locator(".km-guide strong")).to_have_text("维护四店通用标准做法")
+        expect(mount.locator(".km-guide strong")).to_have_text("维护各已授权门店共用的标准做法")
         expect(mount.get_by_label("数量",exact=True)).to_have_attribute("aria-describedby",__import__("re").compile("km-hint-"))
         expect(mount.get_by_text("填写实际每份用量，例如30；器具按实际需要填写。")).to_be_visible()
         mount.get_by_role("button",name="替代做法",exact=True).click()
