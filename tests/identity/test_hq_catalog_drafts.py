@@ -179,3 +179,19 @@ def test_id_range_requires_explicit_policy():
     assert ids.parse_range_policy(policy)==(900001,999999)
     for edit in ({"approval_ref":""},{"legacy_history_complete":True},{"start":1},{"legal_entity":"OTHER"}):
         with pytest.raises(ValueError):ids.parse_range_policy({**policy,**edit})
+
+def test_product_workspace_filters_only_exact_registered_draft_and_public_fields():
+    rows=[
+        {"id":"a","record_id":"C000001","kind":"edit","fields":{"产品故事":"new"},"status":"PENDING_REVIEW"},
+        {"id":"b","record_id":"","kind":"sale","fields":{"C000001":"LIST"},"status":"SALE_ACTIVE"},
+        {"id":"c","record_id":"C000001","kind":"knowledge_recipe","status":"KNOWLEDGE_ACTIVE"},
+        {"id":"d","record_id":"C000002","kind":"edit","fields":{"标注售价":"90"},"status":"PENDING_REVIEW"},
+    ]
+    assert m.product_workflow_rows(rows,"C000001")==[
+        {"id":"a","channel":"顾客文案","status":"PENDING_REVIEW"},
+        {"id":"b","channel":"销售","status":"SALE_ACTIVE"},
+        {"id":"c","channel":"制作知识","status":"KNOWLEDGE_ACTIVE"}]
+    menu={"schema":"bsv.public-menu.v2","items":[{"product_id":"C000001","kind":"prepared","name":"fixture","story":"public","internal":"not exposed","reference_price":{"amount":88,"currency":"CNY","cost":1}}]}
+    assert m.public_product_readback(menu,"C000001")["item"]=={"name":"fixture","story":"public","reference_price":{"amount":88,"currency":"CNY"}}
+    assert m.public_product_readback(menu,"C000002")["item"] is None
+    with pytest.raises(ValueError):m.public_product_readback({**menu,"items":menu["items"]*2},"C000001")

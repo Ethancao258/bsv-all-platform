@@ -190,3 +190,10 @@
 .catalog-main .workspace-task{width:100%;min-height:62px;text-align:left;white-space:normal;background:#fffdf8;color:#20594a;border:1px solid #b9cbc3;box-sizing:border-box}.workspace-task strong{display:block;font-size:16px;margin-bottom:4px}.workspace-task:focus-visible{outline:3px solid #20594a;outline-offset:2px}
 #workspaceReceipt:not(:empty){padding:10px;border-left:4px solid #995400;background:#fff0d6;margin:12px 0}#workspaceLinks{margin-top:12px;border-top:1px solid #b9cbc3;padding-top:10px}.workspace-link{border-bottom:1px solid #d9e1da;padding:8px 0}
 @media(max-width:390px){.workspace-facts,.workspace-tasks,.workspace-sale-actions{grid-template-columns:minmax(0,1fr)}.catalog-main .product-workspace{padding:12px}}
+
+.catalog-main #workspaceProgress,.catalog-main #workspacePublic{margin-top:14px;border-top:1px solid #b9cbc3;padding-top:12px}
+.catalog-main #workspacePublicResult p{white-space:pre-wrap;overflow-wrap:anywhere}
+.catalog-main #workspaceProgress .workspace-task{min-height:48px}
+#workspaceApprovalContext{background:#e5f0e9;padding:12px;border-radius:8px;margin-bottom:12px}
+.workspace-sale-dialog{width:min(90vw,520px);max-height:85vh;overflow:auto;border:1px solid #b9cbc3;border-radius:14px;padding:18px;color:#182d29;background:#fffdf8}
+.workspace-sale-dialog textarea{display:block;width:100%;min-height:88px;box-sizing:border-box;font-size:16px}.workspace-sale-dialog button{min-height:44px;margin:8px 8px 0 0}

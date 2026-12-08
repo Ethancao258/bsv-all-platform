@@ -340,6 +340,34 @@ def list_drafts(root, entity):
             output.append(data)
     return sorted(output, key=lambda x:x["created_at"], reverse=True)
 
+def product_draft_matches(row,record_id):
+    return row.get("record_id")==record_id or (row.get("kind")=="sale" and record_id in (row.get("fields") or {}))
+
+def product_workflow_rows(rows,record_id):
+    from bsv_upm_menu_copy import COPY_INPUTS
+    result=[]
+    for row in rows:
+        if not product_draft_matches(row,record_id):continue
+        kind=row.get("kind","");fields=set(row.get("fields") or {})
+        channel="销售" if kind=="sale" else "制作知识" if kind.startswith("knowledge_") else "图片" if row.get("managed_photo") else "顾客文案" if kind=="edit" and fields and fields<=COPY_INPUTS.get(record_id[0],frozenset()) else "资料"
+        result.append({"id":row["id"],"channel":channel,"status":row.get("status","UNKNOWN")})
+    return result
+
+def public_product_readback(data,record_id):
+    if not isinstance(data,dict) or data.get("schema")!="bsv.public-menu.v2" or not isinstance(data.get("items"),list):
+        raise ValueError("invalid public menu")
+    rows=[x for x in data["items"] if isinstance(x,dict) and x.get("product_id")==record_id]
+    if len(rows)>1:raise ValueError("ambiguous public product")
+    item=None
+    if rows:
+        row=rows[0]
+        if row.get("kind")!=("prepared" if record_id[0]=="C" else "bundle"):raise ValueError("public kind mismatch")
+        item={k:v for k in ("name","name_en","flavor","public_flavor","story","description","photo") if isinstance((v:=row.get(k)),str)}
+        price=row.get("reference_price")
+        if isinstance(price,dict):
+            item["reference_price"]={k:price[k] for k in ("amount","currency") if k in price and type(price[k]) in (str,int,float)}
+    return {"item":item,"sale_release_id":data.get("sale_release_id"),"source_sha256":data.get("source_sha256")}
+
 def review_draft(root, key, entity, actor, body, active):
     if not DRAFT_ID.fullmatch(key) or body.decision not in {"approve","reject"}:
         fail("INVALID_REVIEW", "审核动作或草稿编号无效。", 422)
@@ -454,6 +482,27 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
         data = [x for x in data if any(q in str(value or "").casefold() for value in
                 (x["id"], x["name"], *(x["fields"].get(k) for k in search_fields)))]
         return {"active_sha256":digest, "total":len(data), "items":data[offset:offset+100], "editable_fields":sorted(editable_fields(domain)) if confidential and domain!="T" and can_action(request,entity,"hq.catalog.draft") else []}
+
+    @app.get("/api/v1/hq/catalog/product-workflow", include_in_schema=False)
+    def product_workflow(request:Request,record_id:str):
+        entity,_=actor(request,"draft")
+        if not re.fullmatch(r"[CPK][0-9]{6}",record_id):
+            fail("BAD_QUERY","请选择正式商品编号。",422)
+        _,digest=active_source()
+        result=product_workflow_rows(list_drafts(private_root(),entity),record_id)
+        return {"active_sha256":digest,"items":result}
+
+    @app.get("/api/v1/hq/catalog/product-public-readback", include_in_schema=False)
+    def product_public_readback(request:Request,record_id:str):
+        actor(request,"draft")
+        if not re.fullmatch(r"[CK][0-9]{6}",record_id):
+            fail("BAD_QUERY","请选择正式成品或套餐。",422)
+        url=os.getenv("BSV_HQ_PUBLIC_MENU_READBACK_URL","").strip()
+        if not url:fail("PUBLIC_READBACK_NOT_CONFIGURED","尚未登记正式顾客酒单HTTPS数据入口。",503)
+        from bsv_upm_menu_publish import live_readback
+        try:result=public_product_readback(live_readback(url),record_id)
+        except (ValueError,OSError,KeyError,TypeError):fail("PUBLIC_READBACK_UNAVAILABLE","无法核验正式顾客酒单。",503)
+        return {**result,"observed_at":now()}
 
     @app.get("/api/v1/hq/catalog/product-links", include_in_schema=False)
     def product_links(request:Request,record_id:str):
@@ -669,7 +718,7 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             return {"items":[{"sha256":r[0].strip(),"version":r[1],"status":r[2],"imported_at":r[3].isoformat()} for r in cur.fetchall()]}
 
     @app.get("/api/v1/hq/catalog/drafts", include_in_schema=False)
-    def drafts(request: Request):
+    def drafts(request: Request,record_id:str=""):
         # Queue visibility is not inherited from the general read-only grant.
         from domains.workforce.identity.core import DomainError
         try:
@@ -678,7 +727,8 @@ def install_catalog_routes(app, router, settings, grant_guard, person_for_subjec
             if exc.status != 403:
                 raise
             entity,_ = actor(request,"review")
-        return {"items":[x for x in list_drafts(private_root(),entity) if not x["kind"].startswith("knowledge_")][:100]}
+        if record_id and not re.fullmatch(r"[CPMK RQT][0-9]{6}".replace(" ",""),record_id):fail("BAD_QUERY","商品编号无效。",422)
+        return {"items":[x for x in list_drafts(private_root(),entity) if not x["kind"].startswith("knowledge_") and (not record_id or product_draft_matches(x,record_id))][:100]}
 
     @app.get("/api/v1/hq/catalog/requests/{request_id}", include_in_schema=False)
     def get_request_receipt(request: Request,request_id: str,expected_actor: str):

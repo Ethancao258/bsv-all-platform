@@ -49,6 +49,10 @@ def test_catalog_operator_workflow(width):
             payload=req.request.post_data_json
             assert authorized and payload=={"record_id":"C000001","baseline_sha256":SHA,"fields":{"产品故事":"新顾客文案"}}
             return respond({"status":"PREVIEW_ONLY","item":{"product_id":"C000001","name":"测试成品","story":"新顾客文案"}})
+        if path.endswith("/product-workflow"):
+            return respond({"active_sha256":SHA,"items":[]})
+        if path.endswith("/product-public-readback"):
+            return respond({"observed_at":"fixture","item":{"name":"测试成品","story":"公开旧介绍","reference_price":{"amount":88,"currency":"CNY"}}})
         if path.endswith("/product-links"):
             return respond({"active_sha256":SHA,"items":[{"bundle_id":"K000001","name":"测试关联套餐","slot_name":"任选一杯","quantity":"1","candidate_id":"C000001"}],"unresolved_slots":1})
         if path.endswith("/sales"):
@@ -96,6 +100,9 @@ def test_catalog_operator_workflow(width):
         expect(page.locator("#workspaceLinks")).to_contain_text("测试关联套餐")
         expect(page.locator("#workspaceFacts")).to_contain_text("¥100")
         expect(page.locator("#workspaceFacts")).to_contain_text("暂不可核验")
+        page.locator("#workspacePublicCheck").click()
+        expect(page.locator("#workspacePublicResult")).to_contain_text("公开旧介绍")
+        expect(page.locator("#workspacePublicResult")).to_contain_text("88")
         page.locator("#workspaceTasks").get_by_role("button",name="价格与销售",exact=False).click()
         expect(page.locator('[data-field="标注售价"]')).to_be_visible()
         expect(page.locator("#editorHelp strong")).to_have_text("选择需要修改的分类")
