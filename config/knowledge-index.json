@@ -1,0 +1,503 @@
+{
+  "version": "2026-12-17.1",
+  "status": "DISCOVERY_PARTIAL_PROPOSED_CROSSWALK",
+  "note": "Index only. No duplicated authority; refresh source SHA on review. GitHub blob SHA is not commit SHA.",
+  "sources": [
+    {
+      "id": "business_ownership",
+      "repo": "Ethancao258/bsv-all-platform",
+      "path": "config/data-ownership.json",
+      "blob_sha": "16c0d0fa9f88392709be3a97897829efaed9e8ac",
+      "note": "65 registered ID keys"
+    },
+    {
+      "id": "business_use_cases",
+      "repo": "Ethancao258/bsv-all-platform",
+      "path": "config/use-case-registry.json",
+      "blob_sha": "e82f35842241195fd08bad83f718ac10f977c370",
+      "note": "32 use cases"
+    },
+    {
+      "id": "business_domains",
+      "repo": "Ethancao258/bsv-all-platform",
+      "path": "config/domain-registry.json",
+      "blob_sha": "083c8e1efda8201c3d1747842ba5c6913bc7d994",
+      "note": "20 domains"
+    },
+    {
+      "id": "apps",
+      "repo": "Ethancao258/bsv-all-platform",
+      "path": "config/app-registry.json",
+      "blob_sha": "1e49ed7e6def4e6a5e48eed09756b61229b02561",
+      "note": "UI only"
+    },
+    {
+      "id": "rtp_dictionary",
+      "repo": "Ethancao258/BSV3-RTP",
+      "path": "dictionary/public-v3.2-index.json",
+      "blob_sha": "070212c9bfde816f01c3f6dc8e10e1732541a501",
+      "note": "382 public permanent nodes; partial restore"
+    },
+    {
+      "id": "rtp_restore",
+      "repo": "Ethancao258/BSV3-RTP",
+      "path": "research/restore-manifest.json",
+      "blob_sha": "ab65998df43242cb0cff27542ddb4c62d2d55439",
+      "note": "historical gap manifest"
+    },
+    {
+      "id": "rtp_upstream",
+      "repo": "Ethancao258/BSV3-RTP",
+      "path": "research/upstream-catalog.json",
+      "blob_sha": "a0747272d548f360987e0f0d7a78fbf0ee99f351",
+      "note": "95 recovered URLs + 12 priority entries; overlaps possible"
+    },
+    {
+      "id": "rtp_handbook",
+      "repo": "Ethancao258/BSV3-RTP",
+      "path": "docs/TEAM_HANDBOOK.md",
+      "blob_sha": "72d4a116698722ce7071b8480d69e6cbb4bea50c",
+      "note": "team workflow"
+    },
+    {
+      "id": "rtp_contribution",
+      "repo": "Ethancao258/BSV3-RTP",
+      "path": "contracts/contribution.schema.json",
+      "blob_sha": "38119b61ee7f86f7968cb65c1b3e2d0ec1635499",
+      "note": "record schema"
+    }
+  ],
+  "counts": {
+    "business_id_keys": 65,
+    "use_cases": 32,
+    "rtp_nodes": 382,
+    "issue_search_results": 37
+  },
+  "research_issues": [
+    {
+      "number": 77,
+      "title": "EAH-01｜渠道无关企业事件中心与开源通信适配（研发启动）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/77",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 71,
+      "title": "P1-SPRINT-01｜七线接管、统一进度与无AI整站升级",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/71",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 70,
+      "title": "P1-EVENT-01｜活动预约、双向兴趣撮合与到店确认",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/70",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 69,
+      "title": "P1-TIME-01｜畅饮个人计时、押金与服务结算",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/69",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 68,
+      "title": "BSV1系统首次复核并最终落地｜BSV1-REVIEW-01",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/68",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 66,
+      "title": "PAYROLL-01｜统一经营月结、工资与双层佣金结算（后续集成候选）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/66",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 65,
+      "title": "UX-UNIFY-01｜全平台统一快捷导航、操作优先与网页实测缺陷（纳入#58本轮）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/65",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 63,
+      "title": "BSV ALL｜HQ-CATALOG-01 总部商品与数据库管理中心（独立增量研发）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/63",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 59,
+      "title": "中央生产、配送、标签与效期管理闭环｜设计候选（不启动开发）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/59",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 58,
+      "title": "C-RELEASE-01｜第三AI唯一集成发布执行手册：冻结接管→首店M1→生产审批",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/58",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 56,
+      "title": "HR-SIGN｜BSV ALL 入职合同、全职合同与在线签署中心（增量开发）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/56",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 55,
+      "title": "NEXT-OPS01｜GitHub→腾讯云受控发布、备份回退和逐店推广（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/55",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 54,
+      "title": "NEXT-FIN01｜门店日报、利润、SDF与异常监控（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/54",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 53,
+      "title": "NEXT-CX01｜顾客体验、客诉、回访和服务质量闭环（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/53",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 52,
+      "title": "NEXT-SUPPLY01｜中央配送、库存批次与标签打印（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/52",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 51,
+      "title": "NEXT-GUEST01｜电子菜单、桌台扫码点单及团购券核销（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/51",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 50,
+      "title": "NEXT-HQ01｜总部 Excel 商品维护、审批、发布及同步（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/50",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 49,
+      "title": "NEXT-R11｜支付机构接入、退款及真实对账（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/49",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 48,
+      "title": "NEXT-R10｜会员注册、权益、客户认领与跨店佣金（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/48",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 47,
+      "title": "NEXT-R09｜临时人员、学院资格、排班与门店位置（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/47",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 46,
+      "title": "NEXT-R08｜员工公告、日会、待办与日报（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/46",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 45,
+      "title": "NEXT-R07｜调酒辅助与出品流程：复用现有配方（预建）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/45",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 44,
+      "title": "BSV1｜双 Agent 强制停止条件与第三方集成发布接管（本轮范围冻结）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/44",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 43,
+      "title": "R06｜首店 POS 营业闭环：实际集成、隔离部署、网页验收",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/43",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 41,
+      "title": "BSV ALL｜B阶段独立研发：Excel酒水维护、正式员工权限与统一PG17（A稳定后上线）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/41",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 37,
+      "title": "G1 一次性实施｜三店身份+经营链+UI+固定SHA部署候选（Codex总工单）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/37",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 32,
+      "title": "BSV-OPS-003｜优先让新版酒吧系统在隧道可见（3道门禁）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/32",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 31,
+      "title": "BSV-OPS-002｜Codex开发腾讯云TAT/COS自动交付桥接器（先做零风险回传闭环）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/31",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 30,
+      "title": "BSV-OPS-001｜Codex优先：修复V4.3发布器归档权限并完成CI，不接触腾讯云正式服务",
+      "github_state": "closed",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/30",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 29,
+      "title": "BSV ALL｜Ops Bridge V1：GitHub开发→腾讯云可信执行→自动回报（一次接入）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/29",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 28,
+      "title": "BSV ALL V4.3｜用户在腾讯云终端从 GitHub 拉取锁定 SHA、隔离部署与实机验收",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/28",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 14,
+      "title": "BSV ALL V4.2｜R3最终工程规格：员工主店/跨店资格、精准公告、12项运维闭环与Codex最小执行卡",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/14",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 13,
+      "title": "BSV ALL｜V4.1收尾至V5.2路线图：轻量学院、核券自动下单、会员存酒储值与Codex节流（仅规划）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/13",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 11,
+      "title": "BSV ALL V4.1｜单次Codex总任务：学院店级资格→排班→统一POS＋人本工作台＋真实导入门禁",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/11",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 9,
+      "title": "BSV ALL｜Codex唯一执行任务 V3：集成闭环＋人本界面＋长期自动交付",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/9",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 5,
+      "title": "规划待审｜BSV ALL 员工统一身份、考勤、BYOD、微信排班与云端上线门槛",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/5",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    },
+    {
+      "number": 3,
+      "title": "BSV ALL｜跨批次遗留阻断与回归总账（2026-11-18）",
+      "github_state": "open",
+      "url": "https://github.com/Ethancao258/bsv-all-platform/issues/3",
+      "delivery_status": "CHECK_EVIDENCE_IN_ISSUE"
+    }
+  ],
+  "mappings": [
+    {
+      "use_case": "bsv1.people.schedule",
+      "rtp_nodes": [
+        {
+          "code": "AAAA",
+          "name": "接受排班与任务授权"
+        }
+      ],
+      "issue": [
+        47
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    },
+    {
+      "use_case": "bsv1.people.attendance",
+      "rtp_nodes": [
+        {
+          "code": "AAAD",
+          "name": "完成班次签到与状态报告"
+        },
+        {
+          "code": "AABH",
+          "name": "完成下班记录及异常交接"
+        }
+      ],
+      "issue": [
+        47,
+        77
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    },
+    {
+      "use_case": "bsv1.store.open_close",
+      "rtp_nodes": [
+        {
+          "code": "AABH",
+          "name": "完成下班记录及异常交接"
+        },
+        {
+          "code": "AGAB",
+          "name": "执行米家营业或闭店模式"
+        },
+        {
+          "code": "AHBF",
+          "name": "断网断电后安全恢复与交接"
+        }
+      ],
+      "issue": [
+        46,
+        77
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    },
+    {
+      "use_case": "bsv1.store.payment",
+      "rtp_nodes": [
+        {
+          "code": "ACBA",
+          "name": "核对美团券及权益并查询结果"
+        },
+        {
+          "code": "ACBB",
+          "name": "核对抖音券及权益并查询结果"
+        },
+        {
+          "code": "ACBC",
+          "name": "发起授权收款并确认结果"
+        },
+        {
+          "code": "ACBD",
+          "name": "核对未收款及账单"
+        },
+        {
+          "code": "ACBE",
+          "name": "处理授权退款与重复交易异常"
+        },
+        {
+          "code": "ACBF",
+          "name": "日终对账及现金交接（如适用）"
+        }
+      ],
+      "issue": [
+        49,
+        51,
+        77
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    },
+    {
+      "use_case": "bsv1.store.local_procure",
+      "rtp_nodes": [
+        {
+          "code": "ADBH",
+          "name": "提交补货需求"
+        },
+        {
+          "code": "ADBI",
+          "name": "记录报损及实际发送"
+        },
+        {
+          "code": "ADEB",
+          "name": "按库存消耗预测采购需求"
+        }
+      ],
+      "issue": [
+        52,
+        77
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    },
+    {
+      "use_case": "bsv2.supply.central",
+      "rtp_nodes": [
+        {
+          "code": "ADCH",
+          "name": "打印并绑定批次效期标签"
+        },
+        {
+          "code": "CEAD",
+          "name": "标签系统库存与配方接口"
+        }
+      ],
+      "issue": [
+        52,
+        61
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    },
+    {
+      "use_case": "bsv1.store.fulfillment",
+      "rtp_nodes": [
+        {
+          "code": "AHBE",
+          "name": "订单网络状态不明及防重复"
+        }
+      ],
+      "issue": [
+        43,
+        51
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    },
+    {
+      "use_case": "bsv1.continuity.sync",
+      "rtp_nodes": [
+        {
+          "code": "AHBF",
+          "name": "断网断电后安全恢复与交接"
+        }
+      ],
+      "issue": [
+        58
+      ],
+      "status": "PROPOSED_MAPPING_NOT_RUNTIME_VERIFIED"
+    }
+  ],
+  "unverified": [
+    "full R025 archive and later increments",
+    "actual physical label/asset dictionary and latest printer algorithm",
+    "academy current approved SOP and private artifacts",
+    "legacy repository full inventory",
+    "production owner API and runtime SHA",
+    "main change-routing.json not found; candidate branch needs confirmation"
+  ],
+  "namespace_rule": "BSV3 in original ALL business registry means capital governance; BSV3-RTP means robotics research. Do not rename old IDs."
+}
