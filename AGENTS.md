@@ -14,3 +14,5 @@
 12. **外部资料。** 记录作者/来源/权利/时效；无许可只保存URL元数据，不能抓取再上传第三方有版权课程；训练及考试记录不等于合规健康证。
 13. **交付格式固定。** 每次报告：本次变更内容、关联域/圈层、Git SHA、真实资源ID、验证结果、数据库迁移版本、未解决阻断、回退方法；没有证据的事情写未知。
 14. **工作量原则。** 不造空微服务、空数据库或大量臆测表；先建立可持续的模块边界与数据字典，只有真实业务需要时才实现。
+
+15. **统一网页发布门禁（WEB-GATE 1.0）。** 所有员工端、顾客端、管理端、HR、学院及AR网页改动必须遵守 `contracts/web-release/WEB_RELEASE_STANDARD.md`，使用 `scripts/web-release/web_release_gate.py` 核验实际 HTTPS 入口及资源响应，提供项目专属 Chromium/WebKit 业务和失败路径回归，以及五类真实终端（含微信）的验收证据。正式工作只发布 HTTPS 链接/二维码，不发源码或HTML附件；不得绕过浏览器安全策略。按 `contracts/web-release/acceptance.template.json` 提交实际证据，使用 `scripts/web-release/verify_release_evidence.py` 阻断缺失项。自动检查不代替设备或独立审查。未经授权不得改生产；未验收不得标记发布完成。现有HR及学院须分别复现修复，不假设同一原因。将 `.github/workflows/web-gate.yml` 的发布验收纳入部署流程；分支保护/必需检查尚需实际配置与验证，不能宣称已强制执行。
