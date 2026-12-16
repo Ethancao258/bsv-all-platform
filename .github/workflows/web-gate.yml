@@ -1,0 +1,49 @@
+name: BSV unified web release gate
+on:
+  pull_request:
+    paths: ['apps/**','services/**','integrations/**','contracts/web-release/**','tests/web-release/**','scripts/web-release/**','.github/workflows/web-gate.yml','AGENTS.md']
+  push:
+    branches: ['governance/web-release-gate-v1']
+    paths: ['contracts/web-release/**','tests/web-release/**','scripts/web-release/**','.github/workflows/web-gate.yml','AGENTS.md']
+  workflow_dispatch:
+    inputs:
+      evidence_path:
+        description: 'Approved release evidence JSON path within repository'
+        required: true
+        type: string
+      assets_json:
+        description: 'Full application resource list as JSON [[relative path, kind], ...]'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  gate-tool-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: PYTHONPATH=scripts/web-release python -m unittest discover -s tests/web-release -v
+  release-evidence-and-http:
+    if: github.event_name == 'workflow_dispatch'
+    needs: gate-tool-regression
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Require evidence and inspect actual HTTPS entry (read only)
+        env:
+          EVIDENCE_PATH: ${{ inputs.evidence_path }}
+          ASSETS_JSON: ${{ inputs.assets_json }}
+        run: |
+          python - <<'PY'
+          import os,sys,json,subprocess
+          from pathlib import Path
+          root=Path.cwd().resolve(); path=(root/os.environ['EVIDENCE_PATH']).resolve()
+          if not path.is_relative_to(root) or not path.is_file(): raise SystemExit('Evidence file missing or outside repository')
+          subprocess.run([sys.executable,'scripts/web-release/verify_release_evidence.py',str(path)],check=True)
+          evidence=json.loads(path.read_text())
+          subprocess.run([sys.executable,'scripts/web-release/web_release_gate.py',evidence['staging_url'],'--assets',os.environ['ASSETS_JSON']],check=True)
+          PY
