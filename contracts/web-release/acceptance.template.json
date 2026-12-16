@@ -1,0 +1,84 @@
+{
+  "standard": "BSV-WEB-GATE-1.0",
+  "release_commit": null,
+  "staging_url": null,
+  "app": null,
+  "automated": {
+    "http_asset_gate": {
+      "status": "NOT_RUN",
+      "evidence": null
+    },
+    "chromium": {
+      "status": "NOT_RUN",
+      "evidence": null
+    },
+    "webkit": {
+      "status": "NOT_RUN",
+      "evidence": null
+    },
+    "business_paths": {
+      "status": "NOT_RUN",
+      "evidence": null
+    },
+    "failure_paths": {
+      "status": "NOT_RUN",
+      "evidence": null
+    }
+  },
+  "devices": [
+    {
+      "device_family": "iPhone Safari",
+      "status": "NOT_RUN",
+      "device": null,
+      "os": null,
+      "browser_version": null,
+      "date": null,
+      "operator": null,
+      "evidence": null
+    },
+    {
+      "device_family": "Android system browser",
+      "status": "NOT_RUN",
+      "device": null,
+      "os": null,
+      "browser_version": null,
+      "date": null,
+      "operator": null,
+      "evidence": null
+    },
+    {
+      "device_family": "Tablet",
+      "status": "NOT_RUN",
+      "device": null,
+      "os": null,
+      "browser_version": null,
+      "date": null,
+      "operator": null,
+      "evidence": null
+    },
+    {
+      "device_family": "iOS WeChat",
+      "status": "NOT_RUN",
+      "device": null,
+      "os": null,
+      "browser_version": null,
+      "date": null,
+      "operator": null,
+      "evidence": null
+    },
+    {
+      "device_family": "Android WeChat",
+      "status": "NOT_RUN",
+      "device": null,
+      "os": null,
+      "browser_version": null,
+      "date": null,
+      "operator": null,
+      "evidence": null
+    }
+  ],
+  "production_approval": false,
+  "independent_review": null,
+  "rollback_evidence": null,
+  "release_status": "BLOCKED"
+}
