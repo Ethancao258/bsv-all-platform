@@ -1,0 +1,8 @@
+{
+  "artifact": "BSV_ALL_POS_R2_FINAL.zip",
+  "sha256": "fcb3bbe972093aa953434fcc3310e9a17e5c4fce2f1de058196ee129ed50f627",
+  "local": "PASS: source snapshot, isolated POS tests, synthetic authorization/media, browser guide, simulated activation/rollback",
+  "production": "NOT_VERIFIED",
+  "external_payments": "NOT_CONNECTED",
+  "source": "Private delivery archive"
+}
