@@ -1,0 +1,13 @@
+{
+  "package": "BSV_R1_02_POS_CORE.zip",
+  "sha256": "e64b13e6be6223962855f6fe23a8bb9d1535e1ae05a601094bf55c305d9061f7",
+  "local_checks": [
+    "checksum",
+    "python_compile",
+    "isolated_stage",
+    "repeat",
+    "rollback"
+  ],
+  "production": "BLOCKED",
+  "source_delivery": "private archive; source excluded from public repository"
+}
