@@ -1,0 +1,13 @@
+{
+  "package": "BSV_R1_06_DATA_CONTRACT.zip",
+  "sha256": "81e42dd3e12a31c3bce2e30ab3a75f76b295f3e1c3a7ffab3ef9a2f1866247ea",
+  "local_checks": [
+    "checksum",
+    "python_compile",
+    "isolated_stage",
+    "repeat",
+    "rollback"
+  ],
+  "production": "BLOCKED",
+  "source_delivery": "private archive; source excluded from public repository"
+}
