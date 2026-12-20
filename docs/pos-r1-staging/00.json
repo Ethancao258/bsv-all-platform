@@ -1,0 +1,13 @@
+{
+  "package": "BSV_R1_00_ENGINEERING.zip",
+  "sha256": "675e3a3968464bcb5aaed9a4e328c3b309d9b3fc6bba06b9d8cb29a884e12c17",
+  "local_checks": [
+    "checksum",
+    "python_compile",
+    "isolated_stage",
+    "repeat",
+    "rollback"
+  ],
+  "production": "BLOCKED",
+  "source_delivery": "private archive; source excluded from public repository"
+}
