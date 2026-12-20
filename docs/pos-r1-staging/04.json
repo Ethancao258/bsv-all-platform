@@ -1,0 +1,13 @@
+{
+  "package": "BSV_R1_04_MEDIA.zip",
+  "sha256": "a3aed3825a506941758ea195f4fec2ba7d262a474b5bdcfa73bf13e67e8479c0",
+  "local_checks": [
+    "checksum",
+    "python_compile",
+    "isolated_stage",
+    "repeat",
+    "rollback"
+  ],
+  "production": "BLOCKED",
+  "source_delivery": "private archive; source excluded from public repository"
+}
