@@ -1,0 +1,13 @@
+{
+  "package": "BSV_R1_07_RELEASE.zip",
+  "sha256": "192e4d427372f3717928932e6e8abd05cc7c812aa3ef6a654932d59833ba5f81",
+  "local_checks": [
+    "checksum",
+    "python_compile",
+    "isolated_stage",
+    "repeat",
+    "rollback"
+  ],
+  "production": "BLOCKED",
+  "source_delivery": "private archive; source excluded from public repository"
+}
