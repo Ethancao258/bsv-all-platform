@@ -58,3 +58,7 @@
 ## 2026-12-21 · 商品管理中心二 R5 内部候选
 
 [部署定位与接管记录](BSV_R5_HANDOFF.md) · 索引提交 `83e0bbf5118f0a8310f750f6cf6492b568b1c104`。已完成隔离测试与模拟回退，未切换服务器。下次先核对受控制品摘要和真实部署回执。未取得独立发布批准不得切换，不能把本次文档提交视为代码授权。
+
+
+## 2026-12-22 — latest R5.3.7 handoff (supersedes older R5 deployment status)
+Current live registered digest 2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22 (99 files, operator verified). Login works; cleaning, bathroom timer and reconnect fail. Next task: execute [R537_WORK_ORDER.md](R537_WORK_ORDER.md) in Codex. Required private input BSV_ALL_R5_3_6_CANDIDATE.zip, SHA256 883c465600966140aaf0c6df7529c8bc5bdc316058613f15c89fd9882e582151. No R537 implementation or final ZIP yet. Do not deploy old R5 or enable sales. This commit is documentation only.
