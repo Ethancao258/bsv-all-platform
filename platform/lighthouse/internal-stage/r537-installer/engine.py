@@ -143,6 +143,7 @@ def tests(r3,dest):
     # Exercise the candidate's actual level. For L1, separately exercise the L2 payload in a disposable copy.
     if foundation():
         results=r3.test(dest,['foundation'])
+        results+=r3.test(dest,['r537_operations'])
         with tempfile.TemporaryDirectory() as td:
             full=Path(td)/'src';shutil.copytree(dest,full)
             shutil.copyfile(ROOT/'l2'/LEVEL,full/LEVEL)

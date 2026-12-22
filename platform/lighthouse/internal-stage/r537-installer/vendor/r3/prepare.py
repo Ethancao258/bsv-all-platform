@@ -92,7 +92,7 @@ def test(dest,only=None):
         shutil.copytree(ROOT/'onsite/tests',t/'tests',ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copyfile(ROOT/'pay/pay_integration.py',t/'tests/pay_integration.py')
         results=[]
-        for n in only or ['search','extended','canonical','http_flow','maps','pay_integration']:
+        for n in only or ['search','extended','canonical','http_flow','maps','pay_integration','r537_operations']:
             env={'PATH':'/usr/local/bin:/usr/bin:/bin','PYTHONUTF8':'1','BSV_APP_ENV':'isolated','BSV_MODE':'local'}
             p=subprocess.run([sys.executable,'-B',str(t/'tests'/f'{n}.py')],cwd=t,env=env,capture_output=True,text=True,timeout=90)
             results.append(dict(test=n,exit=p.returncode))

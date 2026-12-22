@@ -1387,8 +1387,10 @@ def handle_action(path,data,staff):
             if db.execute("SELECT 1 FROM visits WHERE seat_id=? AND store_id=? AND status='OPEN'",(seat,store_id)).fetchone():
                 raise UserError('当前仍有在店客人，不能标为清桌完成',409)
             if db.execute("""SELECT 1 FROM sqb_tx WHERE store=? AND state IN ('PENDING','UNKNOWN')
-                           AND visit IN (SELECT id FROM visits WHERE seat_id=? AND store_id=?) LIMIT 1""",
-                          (store_id,seat,store_id)).fetchone():
+                           AND visit IN (SELECT v.id FROM visits v WHERE v.store_id=? AND
+                             (v.seat_id=? OR EXISTS (SELECT 1 FROM visit_seat_events e
+                               WHERE e.visit_id=v.id AND e.from_seat_id=?))) LIMIT 1""",
+                          (store_id,store_id,seat,seat)).fetchone():
                 raise UserError('该桌存在待核实的收款记录，请先核对原单',409)
             r=db.execute('SELECT state FROM seat_cleaning WHERE seat_id=? AND store_id=?',(seat,store_id)).fetchone()
             if not r or r['state']!='DIRTY':raise UserError('座位当前无需清桌',409)
