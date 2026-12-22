@@ -1,10 +1,11 @@
 import hashlib,os,subprocess,sys,tempfile,zipfile
 from pathlib import Path,PurePosixPath
 def main():
- if sys.argv[1:]!=['--verify'] and not (len(sys.argv)==4 and sys.argv[1:3]==['--install','--approve-scope'] and sys.argv[3]=='BSV-R5.3.7-L1-OPERATIONS'):
-  raise SystemExit('Usage: python3 -IB package.zip --install --approve-scope BSV-R5.3.7-L1-OPERATIONS | --verify')
+ preflight=sys.argv[1:]==['--preflight']
+ if sys.argv[1:]!=['--verify'] and not preflight and not (len(sys.argv)==4 and sys.argv[1:3]==['--install','--approve-scope'] and sys.argv[3]=='BSV-R5.3.7-L1-OPERATIONS'):
+  raise SystemExit('Usage: python3 -IB package.zip --verify | --preflight | --install --approve-scope BSV-R5.3.7-L1-OPERATIONS')
  install=sys.argv[1]=='--install'
- if install and os.geteuid()!=0:raise SystemExit('ROOT_REQUIRED')
+ if (install or preflight) and os.geteuid()!=0:raise SystemExit('ROOT_REQUIRED')
  os.umask(0o077)
  with tempfile.TemporaryDirectory(prefix='bsv-r537-',dir='/root' if install else None) as td:
   root=Path(td)
@@ -27,8 +28,9 @@ def main():
   for n,h in expected.items():
    if hashlib.sha256((root/n).read_bytes()).hexdigest()!=h:raise SystemExit('CHECKSUM_MISMATCH '+n)
   subprocess.run([sys.executable,'-I','-B',str(root/'quality.py')],check=True)
-  if not install:print('ARCHIVE_VERIFIED',len(expected));return
+  if sys.argv[1]=='--verify':print('ARCHIVE_VERIFIED',len(expected));return
   # Keep extracted program available for diagnostics if install fails.
-  result=subprocess.run([sys.executable,'-I','-B',str(root/'deploy.py'),*sys.argv[1:]])
+  entry='preflight.py' if preflight else 'deploy.py'
+  result=subprocess.run([sys.executable,'-I','-B',str(root/entry),*sys.argv[1:]])
   raise SystemExit(result.returncode)
 if __name__=='__main__':main()

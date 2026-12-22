@@ -14,7 +14,7 @@ def check_names(p):
    scan(c)
  scan(t)
 def main():
- for n in ('engine.py','deploy.py','__main__.py','quality.py','approval.py','recovery.py'):check_names(ROOT/n)
+ for n in ('engine.py','deploy.py','preflight.py','__main__.py','quality.py','approval.py','recovery.py'):check_names(ROOT/n)
  s=json.loads((ROOT/'manifest.json').read_text())
  for rel,h in s['changed_files'].items():
   if rel=='apps/hq-console/identity/catalog.html':continue
