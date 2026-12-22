@@ -7,7 +7,7 @@ def main():
  install=sys.argv[1]=='--install'
  if (install or preflight) and os.geteuid()!=0:raise SystemExit('ROOT_REQUIRED')
  os.umask(0o077)
- with tempfile.TemporaryDirectory(prefix='bsv-r537-',dir='/root' if install else None) as td:
+ with tempfile.TemporaryDirectory(prefix='bsv-r537-',dir='/root' if (install or preflight) else None) as td:
   root=Path(td)
   with zipfile.ZipFile(sys.argv[0]) as z:
    seen=set();total=0
