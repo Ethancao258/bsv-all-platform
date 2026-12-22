@@ -29,7 +29,7 @@ const errorCopy={
 const classified=(payload,status,fallback)=>Object.assign(new Error(errorCopy[payload.code]||payload.error||fallback),
                                                           {code:payload.code,status});
 let focusedSeat=null, modalConfirm=null, modalCancel=null, busy=false, toastTimer, serverOffset=0, ageBucket='';
-let criticalAcknowledged=new Set(),historyRange='today',auditRange='today',auditCategory='ALL',syncFailures=0,systemHealth=null,historyOffset=0;
+let criticalAcknowledged=new Set(),historyRange='today',auditRange='today',auditCategory='ALL',syncFailures=0,syncBackoffIndex=0,syncTimer=null,systemHealth=null,historyOffset=0;
 let stateRefreshPromise=null,refreshPromise=null,stateGeneration=0;
 // 纯数据驱动：邻接规则来自当前门店的 SQLite 地图快照。
 function neighborGraph(){return data?.layout?.neighbors||{};}
@@ -239,8 +239,8 @@ async function refresh(preserve=false){
  try{return await task;}finally{if(refreshPromise===task)refreshPromise=null;}
 }
 function safe(fn){return async(...args)=>{try{await fn(...args);}catch(e){flash(e.message,true);}};}
-function showLogin(){invalidateStateContext();window.bsvCurrentStore=null;$('handover')?.remove();document.documentElement.classList.remove('fuse');if(data)unresolvedActions.clear();if(guideShown())guideClose();document.documentElement.classList.remove('bsv-logged-in');data=null;activeVisitId=null;focusedSeat=null;transfer=null;$('appPage').classList.add('hidden');$('loginPage').classList.remove('hidden');}
-function showApp(){$('loginPage').classList.add('hidden');$('appPage').classList.remove('hidden');document.documentElement.classList.add('bsv-logged-in');}
+function showLogin(){invalidateStateContext();clearTimeout(syncTimer);syncTimer=null;window.bsvCurrentStore=null;$('handover')?.remove();document.documentElement.classList.remove('fuse');if(data)unresolvedActions.clear();if(guideShown())guideClose();document.documentElement.classList.remove('bsv-logged-in');data=null;activeVisitId=null;focusedSeat=null;transfer=null;$('appPage').classList.add('hidden');$('loginPage').classList.remove('hidden');}
+function showApp(){$('loginPage').classList.add('hidden');$('appPage').classList.remove('hidden');document.documentElement.classList.add('bsv-logged-in');scheduleSync();}
 function closeDialog(){
  $('modal').classList.add('hidden');$('seatOuterNav').classList.add('hidden');
  document.documentElement.classList.remove('pos-modal-open');
@@ -1078,13 +1078,25 @@ if(window.visualViewport){
 }
 setInterval(updateClockUI,1000);
 setInterval(()=>{if(data&&document.visibilityState==='visible'&&!busy)heartbeat();},20000);
-setInterval(()=>{if(data&&!busy&&!transfer&&$('modal').classList.contains('hidden')&&document.visibilityState==='visible'){
- refresh(true).then(()=>{if(guideShown()){guideTaskList();if(!guideCurrentTask()){guideClose();flash('当前制作任务已发生变化，请重新确认');}else guideUpdateActions();}syncFailures=0;$('syncOffline').classList.add('hidden');}).catch(e=>{
-   syncFailures++;if(syncFailures>=2){$('syncOffline').classList.remove('hidden');}
-   else flash('数据同步失败，请检查连接：'+e.message,true);
- });
- }},9000);
-$('offlineRetry').onclick=safe(async()=>{await refresh();await loadHealth(true);syncFailures=0;$('syncOffline').classList.add('hidden');flash({title:'数据连接已恢复',detail:'请核实当前门店订单与清洁状态'});});
+function scheduleSync(delay=9000){
+ clearTimeout(syncTimer);
+ syncTimer=setTimeout(async()=>{
+   if(!data||document.visibilityState!=='visible'||busy||transfer||!$('modal').classList.contains('hidden')){scheduleSync(9000);return;}
+   try{
+     await refresh(true);
+     if(guideShown()){guideTaskList();if(!guideCurrentTask()){guideClose();flash('当前制作任务已发生变化，请重新确认');}else guideUpdateActions();}
+     syncFailures=0;syncBackoffIndex=0;$('syncOffline').classList.add('hidden');scheduleSync(9000);
+   }catch(e){
+     syncFailures++;
+     if(syncFailures>=2)$('syncOffline').classList.remove('hidden');
+     else flash('数据同步失败，请检查连接：'+e.message,true);
+     const delays=[2000,4000,8000,15000,30000];
+     const retry=delays[Math.min(syncBackoffIndex,delays.length-1)];syncBackoffIndex=Math.min(syncBackoffIndex+1,delays.length-1);
+     scheduleSync(retry);
+   }
+ },delay);
+}
+$('offlineRetry').onclick=safe(async()=>{await refresh();await loadHealth(true);syncFailures=0;syncBackoffIndex=0;$('syncOffline').classList.add('hidden');scheduleSync(9000);flash({title:'数据连接已恢复',detail:'请核实当前门店订单与清洁状态'});});
 async function init(){try{const init=await getJson('/api/bootstrap');allStores=init.stores;applyDeviceSettings(init);wireLocation();selectRequestedStore();await loadHealth(true);
  try{await getState();showApp();render();showPendingCritical();}catch{showLogin();renderSystemHealth();}}catch(e){$('loginError').textContent='暂时无法打开点单台。'+e.message;showLogin();renderSystemHealth();}}
 setInterval(()=>{if(document.visibilityState==='visible')loadHealth(true);},30000);
