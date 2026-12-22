@@ -1,7 +1,7 @@
 {
   "request_status": "PENDING_INDEPENDENT_AUTHORIZATION",
   "artifact": "BSV_ALL_R5_3_7_CANDIDATE.zip",
-  "package_sha256": "314b9d0b0fbef0aada8fc06531a504d80bb9c74852a3e0e805b2adf49c8e73cf",
+  "package_sha256": "9d31bf900ce9ab24e9874aced1ec3902eb76d6992432e6ccf8e215aa35da61c7",
   "base_digest": "2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22",
   "target_digest": "d8f86124f18d51d555f6254ff726575d7e55798029be655efc62e4df187f97a2",
   "changes_digest": "bffd19ff88cd4ea2872ea8e5d634c468090fd0c991de388f8cd61d4d25dc194c",

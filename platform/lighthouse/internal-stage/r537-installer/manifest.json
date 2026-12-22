@@ -1,7 +1,7 @@
 {
   "before_files": {
-    "apps/store-console/bsv1/app.js": "249b4e55aa9d00693c3d0dc8159566ff5e140dff943240cb0728b2c15fc4322a",
-    "services/api/bsv1/app.py": "19bd3ceeae0ebe30d8e59a100808a11d08f72c268c9c613119edb1ef04979f08"
+    "apps/store-console/bsv1/app.js": "3c6a857d7c0e45798b61fee541b1f01e49b2b8c5a64fd7c9525bc83b23253895",
+    "services/api/bsv1/app.py": "209362b14bdcd90750340ab5462a143020efa9449029a2b505188fc9425af52d"
   },
   "changed_files": {
     "apps/store-console/bsv1/app.js": "141f7010e15061a188cabe92356a4b8176430d3742f2f02bb8c2483f0d0f30b4",
