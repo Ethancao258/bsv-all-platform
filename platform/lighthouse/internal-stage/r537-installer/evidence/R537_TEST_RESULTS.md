@@ -1,6 +1,6 @@
 # R5.3.7 candidate test results
 
-Date: 2026-12-22. Package status: CANDIDATE, not FINAL. Latest source commit: `65662e8337145bfe9851280c77ef88acb8560e8d`.
+Date: 2026-12-22. Package status: CANDIDATE, not FINAL. Package functional commit: `b970a80dba754fd847e752ee2d143e8a02e7013e`.
 
 ## Passed
 
@@ -10,7 +10,8 @@ Date: 2026-12-22. Package status: CANDIDATE, not FINAL. Latest source commit: `6
 - `node --check apps/store-console/bsv1/app.js` — PASS.
 - `python3 -B quality.py` in extracted package — `INSTALLER_QUALITY_OK`.
 - `python3 tests/r537/test_browser_local.py --baseline-src /workspace/r537_attach/src` — Chromium PASS: employee login, seat cleaning persisted as CLEAN, four-item bathroom check persisted once, reconnect recovered, zero JS page errors; temporary SQLite and synthetic maps only.
-- Package self-verification will be recorded after archive build.
+- `python3 tests/r537/test_installer_recovery.py` — 8 PASS: transaction+SQLite backup, health-failure rollback, pending-marker recovery, unknown drift refusal, corrupt backup refusal, repeat-install verification and drift refusal. Temporary files/SQLite; systemd mocked.
+- `python3 -I -B <package.zip> --verify` — `INSTALLER_QUALITY_OK`, `ARCHIVE_VERIFIED 35`. Release grant now also binds the executing ZIP SHA256 via a value computed by the archive entrypoint.
 - Baseline map SHA256 of sorted compact manifest — `2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22`.
 - R5.3.6 input ZIP SHA256 — `883c465600966140aaf0c6df7529c8bc5bdc316058613f15c89fd9882e582151`.
 
@@ -18,12 +19,12 @@ These checks do not prove business behavior or successful installation.
 
 ## Blocked / not run
 
-- No authorized target-server shell, live read-only export, service/DB state, or server installer run was available.
-- No browser or real-device acceptance was run.
+- Operator provided a read-only manifest and source-hash export. Current source hash for `services/api/identity/api.py` is registered as an exact preserved variant. Full server preflight and installer run remain NOT RUN.
+- Local Chromium acceptance ran; real-device and full mobile/error-classification matrix remain NOT RUN.
 - Cleaning/bathroom transaction persistence and timer duplicate behavior across devices were not tested against the actual database.
-- Installer backup/restore, crash boundary, systemd state restoration, shared-lock contention, idempotent repeat, and policy binding were not exercised against the target runtime.
+- Installer transaction, SQLite backup, rollback, pending recovery and repeat guards were exercised offline with temporary files/SQLite and mocked systemd. SIGKILL at every journal boundary and target-runtime service restoration remain NOT RUN.
 - Independent `APPROVED_CODE_RELEASE` policy binding is not present in the handoff and must be provided through the authorized release process. This installer never creates it.
-- 8 exact baseline files remain unavailable from local source/Git history. They are unchanged payload; installer checks all 99 on the server and refuses drift.
+- 8 original exact preimages remain unavailable locally; the one observed current server variant is recorded and preserved. Installer checks all 99 files before changes.
 
 No production data, policy, service, payment state, or source directory was changed.
 

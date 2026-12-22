@@ -1,14 +1,9 @@
-# Release blockers
+# R5.3.7 release blockers
 
-- No authorized access to the target server was available, so live preimage, database state, runtime services, and all server-side recovery tests remain unverified.
-- No independent code-release approval bound to this exact package is present. The installer will refuse installation without it and will not create/modify the grant.
-- Browser/device acceptance is not run. Syntax and local policy tests are not business acceptance.
-- Eight of 99 exact source preimages are not present locally. The installer hashes all 99 registered server files before any write and refuses unknown drift; none of the eight is a changed payload file.
-- Knowledge assets were not augmented because no approved real image/recipe/allergen source was available.
+- Offline tests pass for the implemented local suite, but the full work-order matrix is not complete: fault injection/SIGKILL at every journal boundary and the full browser error/mobile/cross-device matrix are not run. Therefore this candidate is not marked RELEASE_READY.
+- The user's read-only server export shows one runtime preimage variant for `services/api/identity/api.py`; its exact observed hash is registered for preservation, and the installer never modifies that file. The registered 99-file manifest itself recomputes to the authoritative base digest.
+- Live server preflight, real systemd/service restoration, actual production SQLite backup/restore, post-install business checks, and real repeat install are NOT RUN.
+- No independent `APPROVED_CODE_RELEASE` grant is confirmed. The installer will refuse installation without one. Repository code only validates this grant; it contains no grant-creation command or API.
+- Knowledge content/images were not changed because approved real recipe/media/allergen material was unavailable. Existing vendor knowledge/search contract tests pass.
 
-Do not mark FINAL or install until the work-order critical tests pass and release authorization is independently provisioned.
-
-
-## Observed server preflight drift
-
-The operator's read-only export confirmed `services/api/identity/api.py` differs from the registered R5.3.6 preimage (registered `1dd4a141f626dd29aec2351527a2f627852235978fe1ba84011a3d039a4c79ff`; observed `b6ecae90641f23cbfab39a97295ee209c92059461d73f416f073fb651bba65ce`). The file was recovered as an exact source export and is registered as a preserved preimage in this candidate. It is not modified by the payload. The final manifest records this hash for repeat-install verification. This does not constitute code-release authorization or installation acceptance.
+Do not mark FINAL or perform production installation until the remaining offline matrix is completed and server authorization plus stage-2/3 acceptance are provided.
