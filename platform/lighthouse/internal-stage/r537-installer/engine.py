@@ -215,6 +215,7 @@ def release_authorized(m,changes):
         target[rel]=sha(b)
     grant=policy.get('code_release',{})
     need(isinstance(grant,dict) and grant.get('status')=='APPROVED_CODE_RELEASE'
+         and grant.get('package_sha256')==os.environ.get('BSV_R537_PACKAGE_SHA256')
          and grant.get('base_digest')==m['code_digest']
          and grant.get('target_digest')==digest(target)
          and grant.get('changes_digest')==digest({r:sha(b) for r,b in changes.items()})

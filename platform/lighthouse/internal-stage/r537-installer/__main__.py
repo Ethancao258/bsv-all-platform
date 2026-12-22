@@ -31,6 +31,7 @@ def main():
   if sys.argv[1]=='--verify':print('ARCHIVE_VERIFIED',len(expected));return
   # Keep extracted program available for diagnostics if install fails.
   entry='preflight.py' if preflight else 'deploy.py'
-  result=subprocess.run([sys.executable,'-I','-B',str(root/entry),*sys.argv[1:]])
+  env=os.environ.copy();env['BSV_R537_PACKAGE_SHA256']=hashlib.sha256(Path(sys.argv[0]).read_bytes()).hexdigest()
+  result=subprocess.run([sys.executable,'-I','-B',str(root/entry),*sys.argv[1:]],env=env)
   raise SystemExit(result.returncode)
 if __name__=='__main__':main()
