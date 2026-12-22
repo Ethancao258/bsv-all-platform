@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parents[2]/'platform/lighthouse/internal-stage/r53
 sys.path.insert(0,str(ROOT))
 import engine as e
 import deploy
+import preflight
 spec=importlib.util.spec_from_file_location('r537_recovery',ROOT/'recovery.py')
 recovery=importlib.util.module_from_spec(spec);spec.loader.exec_module(recovery)
 
@@ -103,5 +104,12 @@ class RepeatInstallTests(unittest.TestCase):
   spec={'request':{'target_digest':'target'}};m={'code_digest':'target','files':{'a.py':'expected'}}
   with self.assertRaisesRegex(RuntimeError,'installed drift a.py'):
    deploy.verify_installed(m,Path('/unused'),spec,verify=lambda rel:'changed',health=lambda version:None)
+
+class PreflightTests(unittest.TestCase):
+ def test_l1_defers_pg_reader_to_l2(self):
+  self.assertEqual(preflight.pg_disposition('CHECK_READER_DRIVER_OR_GRANT',True),['PG_CHECK_READER_DRIVER_OR_GRANT'])
+ def test_l2_requires_pg_reader_match(self):
+  with self.assertRaisesRegex(RuntimeError,'CHECK_READER_DRIVER_OR_GRANT'):
+   preflight.pg_disposition('CHECK_READER_DRIVER_OR_GRANT',False)
 
 if __name__=='__main__':unittest.main()
