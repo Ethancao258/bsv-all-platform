@@ -62,3 +62,7 @@
 
 ## 2026-12-22 — latest R5.3.7 handoff (supersedes older R5 deployment status)
 Current live registered digest 2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22 (99 files, operator verified). Login works; cleaning, bathroom timer and reconnect fail. Next task: execute [R537_WORK_ORDER.md](R537_WORK_ORDER.md) in Codex. Required private input BSV_ALL_R5_3_6_CANDIDATE.zip, SHA256 883c465600966140aaf0c6df7529c8bc5bdc316058613f15c89fd9882e582151. No R537 implementation or final ZIP yet. Do not deploy old R5 or enable sales. This commit is documentation only.
+
+## 2026-12-22 — R5.3.7 cumulative candidate
+
+Candidate source and guarded installer are committed on `r5/cumulative-integration-20261221`; see [R537_CANDIDATE_STATUS.md](R537_CANDIDATE_STATUS.md) for exact artifact SHA256, tests, install command shape and blockers. Package is CANDIDATE only; production was not changed. The independent code release grant and target runtime acceptance remain outstanding.
