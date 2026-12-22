@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]/'platform/lighthouse/internal-stage/r537-installer'
 sys.path.insert(0,str(ROOT))
 import engine as e
+import deploy
 spec=importlib.util.spec_from_file_location('r537_recovery',ROOT/'recovery.py')
 recovery=importlib.util.module_from_spec(spec);spec.loader.exec_module(recovery)
 
@@ -32,6 +33,23 @@ class RecoveryTests(unittest.TestCase):
   (self.backup/'files/services/api/bsv1/app.py').write_bytes(b'corrupt')
   with self.assertRaisesRegex(RuntimeError,'backup corrupt'):
    e.restore(self.live,self.backup)
+ def test_recover_pending_transaction_marker(self):
+  old={k:getattr(e,k) for k in ('STATE','UNITS','TIMER','state','run','idle','dbcheck','health')}
+  self.addCleanup(lambda:[setattr(e,k,v) for k,v in old.items()])
+  e.STATE=self.root/'state';e.STATE.mkdir();e.UNITS=['unit-a','unit-b'];e.TIMER='timer-x'
+  states={'timer-x':'active','unit-a':'active','unit-b':'active'}
+  e.state=lambda u:states[u]
+  def run(*args,**kwargs):
+   if args[0]=='systemctl' and args[1] in ('start','stop'):
+    for u in args[2:]:states[u]='active' if args[1]=='start' else 'inactive'
+   return b''
+  e.run=run;e.idle=lambda:None;e.dbcheck=lambda:{'open_visits':0};e.health=lambda *a:None
+  backup=e.STATE/'r536-test'/'backup';backup.parent.mkdir();backup.mkdir()
+  import shutil
+  shutil.copytree(self.backup,backup,dirs_exist_ok=True)
+  marker=backup/'pending.json';marker.write_text(json.dumps({'live':str(self.live),'timer':'active','units':{'unit-a':'active','unit-b':'active'}}))
+  recovery.recover_transaction(self.live)
+  self.assertFalse(marker.exists());self.assertEqual(self.file.read_bytes(),self.before);self.assertEqual(self.man.read_bytes(),self.man_before)
 
 class TransactionTests(unittest.TestCase):
  def run_transaction(self,fail_health=False):
@@ -74,5 +92,16 @@ class TransactionTests(unittest.TestCase):
   return 'installed'
  def test_transaction_success_and_sqlite_backup(self):self.assertEqual(self.run_transaction(),'installed')
  def test_post_install_failure_restores_source_and_manifest(self):self.assertEqual(self.run_transaction(True),'rolled_back')
+
+class RepeatInstallTests(unittest.TestCase):
+ def test_repeat_install_is_read_only_and_health_verified(self):
+  spec={'request':{'target_digest':'target'}};m={'code_digest':'target','files':{'a.py':'aa','b.js':'bb'}}
+  seen=[]
+  self.assertTrue(deploy.verify_installed(m,Path('/unused'),spec,verify=lambda rel:{'a.py':'aa','b.js':'bb'}[rel],health=lambda version:seen.append(version)))
+  self.assertEqual(seen,['R5-L1'])
+ def test_repeat_install_refuses_changed_file(self):
+  spec={'request':{'target_digest':'target'}};m={'code_digest':'target','files':{'a.py':'expected'}}
+  with self.assertRaisesRegex(RuntimeError,'installed drift a.py'):
+   deploy.verify_installed(m,Path('/unused'),spec,verify=lambda rel:'changed',health=lambda version:None)
 
 if __name__=='__main__':unittest.main()

@@ -8,6 +8,14 @@ from approval import authorize
 from recovery import recover_policy,recover_transaction
 ROOT=Path(__file__).resolve().parent
 
+def verify_installed(m,live,spec,verify=None,health=None):
+ if m['code_digest']!=spec['request']['target_digest']:return False
+ for rel,h in m['files'].items():
+  actual=verify(rel) if verify else e.sha(e.trusted(e.safe(live,rel)))
+  e.need(actual==h,'installed drift '+rel)
+ (health or e.health)('R5-L1')
+ return True
+
 def main():
  e.need(os.geteuid()==0 and len(sys.argv)==4 and sys.argv[1:]==['--install','--approve-scope','BSV-R5.3.7-L1-OPERATIONS'],'root --install required')
  os.umask(0o077)
@@ -24,9 +32,7 @@ def main():
   raw=e.trusted(e.MAN,True); m=json.loads(raw)
   e.need(e.digest(m['files'])==m['code_digest'],'manifest corrupt')
   s=e.SPEC
-  if m['code_digest']==s['request']['target_digest']:
-   for k,h in m['files'].items():e.need(e.sha(e.trusted(e.safe(live,k)))==h,'installed drift '+k)
-   e.health('R5-L1');print('ALREADY_INSTALLED_VERIFIED');return
+  if verify_installed(m,live,s):print('ALREADY_INSTALLED_VERIFIED');return
   e.need(m['code_digest']==s['request']['base_digest'],'unknown baseline')
   e.manifest(live)
   changes={k:e.trusted(e.safe(ROOT/'payload',k)) for k in s['changed_files']}
