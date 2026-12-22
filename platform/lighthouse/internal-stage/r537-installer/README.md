@@ -7,6 +7,6 @@ The installer is derived from the supplied R5.3.6 guarded installer. It verifies
 This is not deployable until the independent authorization exists and the server-side installer/browser/database acceptance matrix has passed. `python3 -IB BSV_ALL_R5_3_7_CANDIDATE.zip --verify` checks archive structure, checksums, Python/static quality only; it does not install or establish business acceptance.
 
 Base digest: `2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22`
-Target digest: `498140688274c7d47fe916d7969d4a600044863c7c50a4606b26c9e14daeeeb8`
-Changes digest: `150cde885474e6ee27671b27dd4f8573ddad5eb946f2f41699077ba7529248df`
-Source commit: `a3811cc1723f862656f8f4660dc3de195a518f37`
+Target digest: `cd88eb45d2e177b886e6302f5b06fa61fa350f672574797b59d0696d5e6625bb`
+Changes digest: `bffd19ff88cd4ea2872ea8e5d634c468090fd0c991de388f8cd61d4d25dc194c`
+Source commit: `65662e8337145bfe9851280c77ef88acb8560e8d`

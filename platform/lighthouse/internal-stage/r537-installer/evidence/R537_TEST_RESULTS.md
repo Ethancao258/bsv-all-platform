@@ -1,6 +1,6 @@
 # R5.3.7 candidate test results
 
-Date: 2026-12-22. Package status: CANDIDATE, not FINAL.
+Date: 2026-12-22. Package status: CANDIDATE, not FINAL. Latest source commit: `65662e8337145bfe9851280c77ef88acb8560e8d`.
 
 ## Passed
 
@@ -9,7 +9,8 @@ Date: 2026-12-22. Package status: CANDIDATE, not FINAL.
 - `python3 -m py_compile services/api/bsv1/app.py` — PASS.
 - `node --check apps/store-console/bsv1/app.js` — PASS.
 - `python3 -B quality.py` in extracted package — `INSTALLER_QUALITY_OK`.
-- `python3 -I -B /workspace/BSV_ALL_R5_3_7_CANDIDATE.zip --verify` — `ARCHIVE_VERIFIED 34`.
+- `python3 tests/r537/test_browser_local.py --baseline-src /workspace/r537_attach/src` — Chromium PASS: employee login, seat cleaning persisted as CLEAN, four-item bathroom check persisted once, reconnect recovered, zero JS page errors; temporary SQLite and synthetic maps only.
+- Package self-verification will be recorded after archive build.
 - Baseline map SHA256 of sorted compact manifest — `2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22`.
 - R5.3.6 input ZIP SHA256 — `883c465600966140aaf0c6df7529c8bc5bdc316058613f15c89fd9882e582151`.
 
