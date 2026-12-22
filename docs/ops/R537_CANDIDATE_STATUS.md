@@ -18,12 +18,12 @@ Status: CANDIDATE; the G6 conditions for FINAL are not met. No production server
 ## Artifact and validation
 
 - Artifact: `/workspace/BSV_ALL_R5_3_7_CANDIDATE.zip`
-- SHA256: `f171a2c31fd7412e21a6a9e2bfd70c5aa69ae6315429ef69d099a4e975444edb`
+- SHA256: `3ae2495659b002f8abe8d02a2a744a292067df7a9e112e2c49e68a237080d9f4`
 - Source commit pinned by package: `2efc89d25372158c98252da60e141b16951156d5`.
 - `python3 tests/r537/test_operations_capabilities.py`: 3 PASS.
 - `python3 -m py_compile services/api/bsv1/app.py`: PASS.
 - `node --check apps/store-console/bsv1/app.js`: PASS.
-- Package `python3 -I -B <zip> --verify`: `ARCHIVE_VERIFIED 54`; package quality reports `INSTALLER_QUALITY_OK`.
+- Package `python3 -I -B <zip> --verify`: `ARCHIVE_VERIFIED 32`; package quality reports `INSTALLER_QUALITY_OK`.
 - These do not establish database, browser, device, or real installer business acceptance.
 
 ## Remaining blockers
@@ -37,6 +37,6 @@ Status: CANDIDATE; the G6 conditions for FINAL are not met. No production server
 
 After the artifact is uploaded to `/home/ubuntu/bsv-deploy/inbox/` and an independent exact-scope release grant exists, the candidate installer command is:
 
-`cd /home/ubuntu/bsv-deploy/inbox && echo 'f171a2c31fd7412e21a6a9e2bfd70c5aa69ae6315429ef69d099a4e975444edb  BSV_ALL_R5_3_7_CANDIDATE.zip' | sha256sum -c - && sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --install --approve-scope BSV-R5.3.7-L1-OPERATIONS`
+`cd /home/ubuntu/bsv-deploy/inbox && echo '3ae2495659b002f8abe8d02a2a744a292067df7a9e112e2c49e68a237080d9f4  BSV_ALL_R5_3_7_CANDIDATE.zip' | sha256sum -c - && sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --install --approve-scope BSV-R5.3.7-L1-OPERATIONS`
 
 This command has not been run. It is candidate-only and will stop if server preflight or the independently provisioned authorization does not match.
