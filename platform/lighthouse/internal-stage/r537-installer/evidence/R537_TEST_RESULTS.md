@@ -26,3 +26,5 @@ These checks do not prove business behavior or successful installation.
 - 8 exact baseline files remain unavailable from local source/Git history. They are unchanged payload; installer checks all 99 on the server and refuses drift.
 
 No production data, policy, service, payment state, or source directory was changed.
+
+- Server operator read-only preflight evidence: 99-file manifest recomputes to the registered base digest; one observed file differs. The candidate binds the exact observed API file hash as preserved, unmodified state.

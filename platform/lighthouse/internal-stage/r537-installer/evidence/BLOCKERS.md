@@ -7,3 +7,8 @@
 - Knowledge assets were not augmented because no approved real image/recipe/allergen source was available.
 
 Do not mark FINAL or install until the work-order critical tests pass and release authorization is independently provisioned.
+
+
+## Observed server preflight drift
+
+The operator's read-only export confirmed `services/api/identity/api.py` differs from the registered R5.3.6 preimage (registered `1dd4a141f626dd29aec2351527a2f627852235978fe1ba84011a3d039a4c79ff`; observed `b6ecae90641f23cbfab39a97295ee209c92059461d73f416f073fb651bba65ce`). The file was recovered as an exact source export and is registered as a preserved preimage in this candidate. It is not modified by the payload. The final manifest records this hash for repeat-install verification. This does not constitute code-release authorization or installation acceptance.
