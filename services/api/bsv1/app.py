@@ -2499,7 +2499,7 @@ class Handler(BaseHTTPRequestHandler):
         path=urlparse(self.path).path
         try:
             data=self.read_body()
-            if not SALES_ENABLED and path not in {'/api/pos/device-login','/api/logout','/api/pos/device-forget'}:
+            if not SALES_ENABLED and path not in {'/api/login','/api/pos/device-login','/api/logout','/api/pos/device-forget'}:
                 require_write_capability(path)
             if path == "/api/v1/visits/customer-staff/verify":
                 self.growth_staff_verify(data)

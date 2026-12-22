@@ -1101,7 +1101,6 @@ async function init(){try{const init=await getJson('/api/bootstrap');allStores=i
  try{await getState();showApp();render();showPendingCritical();}catch{showLogin();renderSystemHealth();}}catch(e){$('loginError').textContent='暂时无法打开点单台。'+e.message;showLogin();renderSystemHealth();}}
 setInterval(()=>{if(document.visibilityState==='visible')loadHealth(true);},30000);
 init();
-})();
 
 ;
 /* BSV POS86 independent guide. Uses existing same-origin identity / knowledge API only.
@@ -1352,4 +1351,4 @@ function sqbSettingsButton(){
   b.style.cssText='position:fixed;bottom:12px;right:12px;z-index:5';
   b.onclick=()=>sqbSettings();document.body.appendChild(b);}
 }
-
+})();
