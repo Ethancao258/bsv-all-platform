@@ -1,0 +1,54 @@
+.knowledge-app{max-width:1040px;margin:auto;padding:18px 16px 64px;min-width:0}
+.knowledge-app [hidden]{display:none!important}.knowledge-app h1{font-size:clamp(26px,4vw,36px);margin:0 0 10px}
+.knowledge-app button,.knowledge-app input,.knowledge-app select{min-height:48px;font-size:16px}
+.knowledge-app button{margin:0;white-space:normal;overflow-wrap:anywhere}
+.knowledge-app label{margin:0}.knowledge-app input,.knowledge-app select{font-size:18px}
+.knowledge-context,.knowledge-status{border:1px solid var(--line);border-radius:9px;background:#fffdf9;padding:12px;margin:12px 0}
+.knowledge-context p,.knowledge-status p{margin:0 0 8px}.knowledge-status .action-link{margin:8px 0}
+.knowledge-store{font-weight:650;color:#372e24}.knowledge-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.knowledge-tabs,.knowledge-pager{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.knowledge-tabs button{flex:1 1 auto}.knowledge-tabs button[aria-pressed=true]{background:#372e24;color:#fff}
+.knowledge-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px}
+.knowledge-app button.knowledge-result{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;background:#fffdf9;color:#342c25;border:1px solid #c8bba5;padding:14px;min-height:72px;font-size:18px}
+.knowledge-result small{color:#675e53;font-size:13px;margin-top:3px}
+.knowledge-name{font-size:clamp(26px,5vw,38px);margin-top:14px;overflow-wrap:anywhere}
+.knowledge-block{background:#fffdf9;border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+.knowledge-block h2{font-size:21px}.knowledge-ingredient{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #ded2bd;padding:12px 0;font-size:18px;overflow-wrap:anywhere}.knowledge-ingredient strong{min-width:0}.knowledge-ingredient span{text-align:right;flex-shrink:0;max-width:45%}
+.knowledge-block>button{width:100%;margin-top:10px}.knowledge-locations{margin-top:12px;background:#f5efe3;border-radius:8px;padding:10px}.knowledge-location{padding:8px;border-bottom:1px solid #ded2bd}.knowledge-location p{margin:3px 0;overflow-wrap:anywhere}.knowledge-steps{padding-left:28px}.knowledge-steps li{padding:10px 4px;font-size:19px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}.knowledge-alert{background:#f5e8db;padding:12px;border-left:3px solid #a06e38;white-space:pre-wrap;overflow-wrap:anywhere}.knowledge-photo{width:min(100%,320px);max-height:280px;object-fit:contain;background:#f4eee2;border-radius:8px}
+@media(max-width:750px){.knowledge-app{padding:12px 10px 44px}.knowledge-search button{width:auto}.knowledge-tabs button,.knowledge-pager button{width:auto;flex:1 1 42%}.knowledge-results{grid-template-columns:1fr 1fr}.knowledge-app button.knowledge-result{font-size:16px;padding:10px;min-height:76px}.knowledge-block{padding:12px}.knowledge-steps li{font-size:18px}.knowledge-context select{width:100%}}
+@media(max-width:360px){.knowledge-results{grid-template-columns:1fr}}
+
+/* A store selection is an explicit step, not a hidden default. */
+.knowledge-context select{min-height:52px}.knowledge-app button:focus-visible{outline-offset:3px}.knowledge-app button:active{transform:translateY(1px)}
+
+/* One ingredient row: name and amount first, location and notes full-width. */
+.knowledge-ingredient{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 12px}.knowledge-ingredient span{max-width:none}.knowledge-ingredient small{grid-column:1/-1;font-size:16px;line-height:1.5;color:#594f43;overflow-wrap:anywhere}
+
+.knowledge-guide{border:1px solid #c8bba5;border-radius:9px;background:#fffdf9;padding:12px;margin:8px 0}.knowledge-guide strong{display:block;font-size:19px;line-height:1.4}.knowledge-guide small,.knowledge-help{display:block;color:#594f43;font-size:14px;line-height:1.55;margin:5px 0 9px;overflow-wrap:anywhere}.knowledge-app button:focus-visible,.knowledge-app input:focus-visible,.knowledge-app select:focus-visible{outline:3px solid #806c35;outline-offset:2px}
+
+/* Operator polish: warm-neutral surfaces, dark BSV teal for selection, amber for caution; text always carries meaning. */
+.knowledge-app{--ks-ink:#182d29;--ks-muted:#435851;--ks-line:#b9cbc3;--ks-main:#20594a;--ks-paper:#fffdf8;color:var(--ks-ink);max-width:900px}
+.knowledge-app .knowledge-guide,.knowledge-app .knowledge-context,.knowledge-app .knowledge-block,.knowledge-app .knowledge-status{background:var(--ks-paper);border-color:var(--ks-line);border-radius:12px}
+.knowledge-app .knowledge-current-store{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#e5f0e9;border:1px solid #91b6a7;border-left:5px solid var(--ks-main);border-radius:10px;padding:9px 12px;margin:10px 0;box-shadow:0 3px 8px #182d2912}
+.knowledge-app .knowledge-current-store .knowledge-scope-banner{background:transparent;border:0;margin:0;padding:0;min-width:0}
+.knowledge-app .knowledge-current-store button{flex-shrink:0;width:auto;min-height:48px;background:#fffdf8;color:var(--ks-main);border:1px solid var(--ks-main);padding:8px 12px}
+.knowledge-scope-banner{border-left:4px solid var(--ks-main);background:#e5f0e9;padding:10px 12px;border-radius:6px;margin:8px 0 12px;overflow-wrap:anywhere}
+.knowledge-scope-banner strong{display:block;font-size:18px;line-height:1.45}.knowledge-scope-banner small{display:block;font-size:14px;line-height:1.5;color:var(--ks-muted);margin-top:3px}
+.knowledge-store-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.knowledge-store-choices button,.knowledge-app .knowledge-tabs button{min-height:48px;border:1px solid var(--ks-line);background:var(--ks-paper);color:var(--ks-ink);width:auto}
+.knowledge-store-choices button[aria-pressed=true],.knowledge-app .knowledge-tabs button[aria-pressed=true]{background:var(--ks-main);color:#fff;border-color:var(--ks-main);font-weight:700}
+.knowledge-app #knowledgeStore{width:100%;margin:6px 0 0}.knowledge-app .knowledge-help,.knowledge-guide small{color:var(--ks-muted);font-size:14px}
+.knowledge-app .knowledge-result{border-color:var(--ks-line);color:var(--ks-ink);background:var(--ks-paper)}.knowledge-app .knowledge-result small{font-size:14px;color:var(--ks-muted)}
+.knowledge-app .knowledge-alert{background:#fff0d6;border-left-color:#995400;color:#51330c}.knowledge-app button:focus-visible,.knowledge-app input:focus-visible,.knowledge-app select:focus-visible{outline:3px solid #20594a;outline-offset:3px}
+.knowledge-app .knowledge-ingredient strong,.knowledge-app .knowledge-ingredient span{font-size:19px}.knowledge-app .knowledge-ingredient span{font-weight:700;font-variant-numeric:tabular-nums}
+.knowledge-app .knowledge-steps li{border-bottom:1px solid #d9e1da;margin:0 0 4px;padding:12px 4px}.knowledge-app .knowledge-steps li:last-child{border-bottom:0}
+.knowledge-app .knowledge-detail h2,.knowledge-app .knowledge-context{scroll-margin-top:100px}
+@media(max-width:420px){.knowledge-app .knowledge-current-store .knowledge-scope-banner small{font-size:14px}.knowledge-app .knowledge-current-store{gap:6px;padding:8px}.knowledge-app .knowledge-current-store button{padding:8px}.knowledge-app .knowledge-results{grid-template-columns:1fr}.knowledge-app .knowledge-current-store strong{font-size:17px}}
+@media(max-height:440px){.knowledge-app .knowledge-current-store{position:static}}
+@media(prefers-reduced-motion:reduce){.knowledge-app *{scroll-behavior:auto!important;transition:none!important}}
+.knowledge-app .knowledge-reference-badge{display:inline-block;margin-top:6px;padding:2px 8px;border-radius:6px;background:#fdeccf;color:#7a4a00;border:1px solid #d99b3d;font-weight:700}
+
+.r5-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px auto;max-width:1040px}
+.r5-pair .knowledge-block{margin:0;min-width:0;padding:10px;overflow-wrap:anywhere}
+.r5-pair img{width:100%;object-fit:contain;height:auto;max-height:230px}
+.r5-pair .action-link{display:grid;place-items:center;text-align:center;min-height:56px;background:#293c35;color:white;border-radius:12px;text-decoration:none}
+.knowledge-app dialog img{max-width:78vw;max-height:70vh;object-fit:contain}

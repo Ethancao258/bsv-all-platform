@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>BSV 工作台</title>
+<link rel="stylesheet" href="/assets/style.css">
+<script src="/assets/common.js" defer></script>
+<script src="/workbench.js" defer></script>
+</head>
+<body class="workbench">
+<a class="skip-link" href="#work">跳到今日工作</a>
+<header class="workbench-header">
+  <a class="workbench-brand" href="/">BAR ST. VINCENT</a>
+  <a href="/staff">个人中心</a>
+</header>
+<div class="workbench-shell">
+<nav class="workbench-nav" aria-label="工作台导航">
+  <a href="#today" aria-current="page"><span aria-hidden="true">⌂</span>工作台</a>
+  <a href="#tasks"><span aria-hidden="true">✓</span>待办</a>
+  <a href="#business"><span aria-hidden="true">▦</span>业务</a>
+  <a href="#access"><span aria-hidden="true">◇</span>权限</a>
+  <a href="#status"><span aria-hidden="true">◉</span>状态</a>
+</nav>
+<main id="work" tabindex="-1">
+  <section id="today" aria-labelledby="title" data-workbench-view>
+  <section class="workbench-intro" aria-labelledby="title">
+    <div>
+      <p class="eyebrow">BSV · 内部演练</p>
+      <h1 id="title">BSV 工作台</h1>
+      <p class="lead">选择你今天要完成的工作。</p>
+      <p class="muted">请使用演练资料。本入口不连接正式经营数据，也不能收款。</p>
+    </div>
+    <div class="panel workbench-session">
+      <p class="eyebrow">当前身份</p>
+      <p id="session-summary" role="status" aria-live="polite">正在查看登录状态…</p>
+      <p id="store-summary" class="small"></p>
+      <a class="action-link" id="session-link" href="/staff">进入个人中心</a>
+    </div>
+  </section>
+    <div class="panel" aria-labelledby="priority-heading">
+      <h2 id="priority-heading">下一步</h2>
+      <p id="priority-copy" role="status">正在查看今天的工作。</p>
+      <a id="priority-link" class="action-link" href="/staff">登录查看</a>
+    </div>
+    <div class="workbench-sidebar panel"><h2>当前班次</h2><div id="current-shift" role="status">正在核对…</div></div>
+  </section>
+  <section id="tasks" data-workbench-view aria-labelledby="tasks-title">
+    <h1 id="tasks-title">我的待办</h1>
+    <p class="lead">查看需要你确认的班次和培训任务。</p>
+    <div id="task-list" class="stack" aria-live="polite">正在核对…</div>
+  </section>
+  <section id="business" data-workbench-view aria-labelledby="business-title">
+    <h1 id="business-title">业务入口</h1>
+    <p class="lead">请选择与你的岗位有关的工作。进入模块后，服务端仍会逐项核验权限。</p>
+    <div class="workbench-grid">
+      <article class="panel work-card" aria-labelledby="shift">
+        <h3 id="shift">门店点单</h3>
+        <p id="pos-status" class="work-state">正在查看</p>
+        <p id="pos-next">使用当前账号核对门店授权和登记设备。</p>
+        <a class="action-link" href="/pos">打开门店点单台</a>
+      </article>
+      <article class="panel work-card" aria-labelledby="employee">
+        <h3 id="employee">员工</h3>
+        <p id="employee-status" class="work-state">正在查看</p>
+        <p id="employee-next">登录后查看编号、入职进度以及可用的门店权限。</p>
+        <a class="action-link" href="/staff">查看我的入职与权限</a>
+      </article>
+      <article class="panel work-card" aria-labelledby="headquarters">
+        <h3 id="headquarters">总部</h3>
+        <p id="hq-status" class="work-state">正在查看</p>
+        <p id="hq-next">登录后按授权范围查询人员、处理审核及核对旧员工码。</p>
+        <a class="action-link" href="/hq">打开总部审批</a>
+      </article>
+      <article class="panel work-card" aria-labelledby="inspect">
+        <h3 id="inspect">独立督查</h3>
+        <p id="inspection-status" class="work-state">正在查看</p>
+        <p id="inspection-next">先核对督查门店权限，再查看提交是否已开放。</p>
+        <a class="action-link" href="/supply-ui/inspector/supply">核对督查范围</a>
+      </article>
+    </div>
+    <div class="workbench-tools">
+    <h2 id="tools">经营工具</h2>
+    <div class="workbench-grid">
+      <article class="panel work-card"><h3>总部商品与数据库</h3><p>查看七类资料、提交变更与Excel预览；按总部授权核验。</p><a class="action-link" href="/hq/catalog">打开商品管理</a></article>
+      <article class="panel work-card"><h3>产品与配方</h3><p>按门店核验范围搜索产品与标准做法；历史营业资料标注为参考态，未核准前不作为正式标准。</p><a class="action-link" href="/staff/knowledge">打开产品与配方</a></article>
+      <article class="panel work-card"><h3>会员与客户认领</h3><p>查看本人推广、认领申请及会员自愿提供的接待偏好；按集团门店权限核验。</p><a class="action-link" href="/staff/growth/">进入会员接待工作台</a></article>
+      <article class="panel work-card"><h3>文森特学院与排班</h3><p>查看课程、完成考核和确认本人的班次安排。</p><a class="action-link" href="/academy">打开学院与排班</a></article>
+      <article class="panel work-card"><h3>培训与门店管理</h3><p>按授权创建课程、检查实操证据、安排班次和登记设备。</p><a class="action-link" href="/academy/admin">查看培训与门店管理</a></article>
+      <article class="panel work-card">
+        <h3>供货与库存</h3>
+        <p id="supply-status" class="work-state">正在查看</p>
+        <p id="supply-next">可核对本账号的供货权限与当前可用范围。</p>
+        <a class="action-link" href="/supply-ui/hq/supply">查看供货入口</a>
+      </article>
+      <article class="panel work-card">
+        <h3>鸡尾酒菜单</h3>
+        <p class="work-state" data-state="read">仅查看</p>
+        <p>查看随本次发布提供的鸡尾酒菜单。精酿菜单暂无演练入口。</p>
+        <a class="action-link" href="/cocktail/">查看菜单</a>
+      </article>
+    </div>
+    </div>
+  <!-- BSV_R9_ERP_BUSINESS_V1 -->
+    <div class="workbench-tools" id="bsv-erp-business" aria-labelledby="bsv-erp-heading">
+      <h2 id="bsv-erp-heading">经营、薪酬与商业展业</h2>
+      <p role="status" aria-live="polite">进入业务页后核验账号授权。</p>
+      <div class="workbench-grid"></div>
+    </div>
+</section>
+  <section id="access" data-workbench-view aria-labelledby="access-title">
+    <h1 id="access-title">我的权限</h1>
+    <p class="lead">逐店查看培训、排班和现在能否点单。选择门店不会改变权限。</p>
+    <div id="access-list" class="stack" aria-live="polite">正在核对…</div>
+  </section>
+  <section id="status" data-workbench-view aria-labelledby="status-title">
+    <h1 id="status-title">服务状态</h1>
+    <p class="lead">核对服务是否可用、数据查看时间和提交结果。</p>
+    <div class="panel"><h2>最近查看</h2><p id="work-status" role="status">正在核对…</p><p>提交结果不明确时，请在对应业务页查看记录再重试。</p>
+    <button type="button" id="refresh-workbench">重新核对</button></div>
+  </section>
+</main>
+</div>
+</body>
+</html>
