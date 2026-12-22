@@ -209,6 +209,8 @@ def release_authorized(m,changes):
     hashes={k:sha(v) for k,v in changes.items()}
     need(hashes==SPEC['changed_files'] and digest(hashes)==SPEC['request']['changes_digest'],'change digest mismatch')
     target=dict(m['files'])
+    # Record explicitly reviewed live preimages without modifying those files.
+    target.update(SPEC.get('registered_drift',{}))
     for rel,b in changes.items():
         target[rel]=sha(b)
     grant=policy.get('code_release',{})
@@ -230,6 +232,9 @@ def transaction(live,changes,expected,raw,m,backup):
         p=safe(live,rel);need((sha(p.read_bytes()) if p.exists() else None)==h,'source changed '+rel)
     backup.mkdir(mode=0o700)
     files={};newfiles=dict(m['files'])
+    # The registered live variants are retained and become the new manifest
+    # preimages. They are not included in `changes` and are never written.
+    newfiles.update(SPEC.get('registered_drift',{}))
     for rel,b in changes.items():
         p=safe(live,rel);old=p.read_bytes() if p.exists() else None
         md=meta(p) if old is not None else (0o644,0,0)

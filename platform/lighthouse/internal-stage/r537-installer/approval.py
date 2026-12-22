@@ -7,7 +7,7 @@ import engine as e
 def authorize(m, changes):
     request=e.SPEC["request"]
     hashes={k:e.sha(v) for k,v in changes.items()}
-    target={**m["files"],**hashes}
+    target={**m["files"],**e.SPEC.get("registered_drift",{}),**hashes}
     e.need(hashes==e.SPEC["changed_files"] and e.digest(hashes)==request["changes_digest"] and e.digest(target)==request["target_digest"] and m["code_digest"]==request["base_digest"],"approval candidate mismatch")
     policy=json.loads(e.trusted(e.POL,True))
     grant=policy.get("code_release")
