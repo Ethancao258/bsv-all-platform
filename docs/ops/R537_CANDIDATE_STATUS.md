@@ -18,13 +18,13 @@ Status: CANDIDATE; not RELEASE_READY or FINAL. Offline transaction, backup, roll
 ## Artifact and validation
 
 - Artifact: `/workspace/BSV_ALL_R5_3_7_CANDIDATE.zip`
-- SHA256: `d2f2f1099956856fe63464402cd160f52aea9ea6f9b5dd76161ae55ab15a4e2f`.
-- Package source commit: `268e1b1f3b75e429488c355a76c2f25474f2b3f4`.
+- SHA256: `8a9fae8e7aa291fda675e4602b1a9aad9d4c6d2f5ab2f9ab931ebe3949fea755`.
+- Package source commit: `8d4bdcc411503b4c7db95d0385737c66ec9707df`.
 - `python3 tests/r537/test_operations_capabilities.py`: 4 PASS.
 - `python3 tests/r537/test_installer_recovery.py`: 8 PASS, including transaction/SQLite backup, health-failure rollback, pending recovery, drift/corrupt backup rejection, repeat-install verify/refusal.
 - `python3 tests/r537/run_vendor_suite.py --baseline-src /workspace/r537_attach/src`: 12 suite groups PASS.
 - `python3 tests/r537/test_browser_local.py --baseline-src /workspace/r537_attach/src`: Chromium PASS for login, persisted seat/bathroom operations, reconnect, zero JS errors (temporary SQLite, synthetic maps).
-- Aggregate: 25 test items/groups PASS; 0 FAIL; live systemd/database/production browser acceptance NOT RUN. Archive self-verification: `INSTALLER_QUALITY_OK`, `ARCHIVE_VERIFIED 35`.
+- Aggregate: 27 test items/groups PASS; 0 FAIL; live systemd/database/production browser acceptance NOT RUN. Archive self-verification: `INSTALLER_QUALITY_OK`, `ARCHIVE_VERIFIED 35`.
 
 ## Remaining blockers
 
@@ -37,6 +37,6 @@ Status: CANDIDATE; not RELEASE_READY or FINAL. Offline transaction, backup, roll
 
 After the artifact is uploaded to `/home/ubuntu/bsv-deploy/inbox/` and an independent exact-scope release grant exists, the candidate installer command is:
 
-`cd /home/ubuntu/bsv-deploy/inbox && echo 'd2f2f1099956856fe63464402cd160f52aea9ea6f9b5dd76161ae55ab15a4e2f  BSV_ALL_R5_3_7_CANDIDATE.zip' | sha256sum -c - && sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --install --approve-scope BSV-R5.3.7-L1-OPERATIONS`
+`cd /home/ubuntu/bsv-deploy/inbox && echo '8a9fae8e7aa291fda675e4602b1a9aad9d4c6d2f5ab2f9ab931ebe3949fea755  BSV_ALL_R5_3_7_CANDIDATE.zip' | sha256sum -c - && sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --install --approve-scope BSV-R5.3.7-L1-OPERATIONS`
 
 Read-only preflight is `sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --preflight`. It verifies the actual archive SHA against the independent grant. The installer command requires the same exact independent grant. Neither has been run against production.

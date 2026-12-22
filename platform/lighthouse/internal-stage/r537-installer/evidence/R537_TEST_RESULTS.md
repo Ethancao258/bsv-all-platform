@@ -35,3 +35,5 @@ No production data, policy, service, payment state, or source directory was chan
 - Installer --preflight command added to archive. Live server preflight and actual systemd/database install/post-install checks remain NOT RUN.
 
 - Preflight extraction root fixed after server-observed trust failure: root-only preflight/install extraction now uses `/root` (private temp dir), not world-writable `/tmp`. Package self-verification re-run passed.
+
+- Preflight scope test: L1 defers the PostgreSQL projection-reader permission result exactly as the installer deploy path does; L2 still requires a matching reader. Output marks the deferred condition in orange.
