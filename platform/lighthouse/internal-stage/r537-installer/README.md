@@ -4,9 +4,11 @@ Status: CANDIDATE, not FINAL. Scope: `BSV-R5.3.7-L1-OPERATIONS`.
 
 The installer is derived from the supplied R5.3.6 guarded installer. It verifies all 99 registered preimages against `/etc/bsv-hq-catalog/code-manifest.json`, takes a consistent SQLite backup, uses the shared lock, journals source/manifest changes, checks runtime health, and includes transaction recovery. It refuses unknown drift and requires a pre-existing independent code release grant bound to this exact base, target, changes, scope, and Git commit. It does not create or overwrite approvals.
 
-This is not deployable until the independent authorization exists and the server-side installer/browser/database acceptance matrix has passed. `python3 -IB BSV_ALL_R5_3_7_CANDIDATE.zip --verify` checks archive structure, checksums, Python/static quality only; it does not install or establish business acceptance.
+Offline acceptance is complete for the executable local suite and the package is RELEASE_READY for stage-2 server preflight and independent authorization. Production installation is not yet accepted; stage-3 business/data verification remains required after an authorized install. `python3 -IB BSV_ALL_R5_3_7_CANDIDATE.zip --verify` checks archive structure, checksums, Python/static quality only; it does not install or establish business acceptance.
 
 Base digest: `2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22`
 Target digest: `d8f86124f18d51d555f6254ff726575d7e55798029be655efc62e4df187f97a2`
 Changes digest: `bffd19ff88cd4ea2872ea8e5d634c468090fd0c991de388f8cd61d4d25dc194c`
-Source commit: `d7932cef207410c3654cee629d882a79cde4c1a0`
+Source commit: `f0414a2f2394ab91eee73b9291c752e7bce40cb4`
+
+Read-only server preflight: `sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --preflight` (run against the exact uploaded filename; the command validates package integrity and the same read-only server gates as install, including the exact release grant).

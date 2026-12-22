@@ -1,0 +1,13 @@
+{
+  "status": "REQUEST_FOR_INDEPENDENT_REVIEW",
+  "artifact": "BSV_ALL_R5_3_7_CANDIDATE.zip",
+  "package_sha256": "7792f7212ea14be6cb23833d6942bcc5418d87ad8f7739dbc6762c5ba5f7ffdb",
+  "base_digest": "2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22",
+  "target_digest": "d8f86124f18d51d555f6254ff726575d7e55798029be655efc62e4df187f97a2",
+  "changes_digest": "bffd19ff88cd4ea2872ea8e5d634c468090fd0c991de388f8cd61d4d25dc194c",
+  "scope": "BSV-R5.3.7-L1-OPERATIONS",
+  "git_sha": "f0414a2f2394ab91eee73b9291c752e7bce40cb4",
+  "legal_entity": "BSV_ALL",
+  "requested_expiry": "2026-12-23T04:35:00Z",
+  "approval_fields_set_only_by_authorized_process": ["approved_by", "approval_ref"]
+}

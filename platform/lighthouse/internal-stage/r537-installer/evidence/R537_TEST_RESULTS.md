@@ -28,3 +28,7 @@ These checks do not prove business behavior or successful installation.
 No production data, policy, service, payment state, or source directory was changed.
 
 - Server operator read-only preflight evidence: 99-file manifest recomputes to the registered base digest; one observed file differs. The candidate binds the exact observed API file hash as preserved, unmodified state.
+
+- `python3 tests/r537/test_installer_recovery.py` — 8 PASS: transaction success + consistent SQLite backup; simulated post-start health failure rollback; pending-journal recovery; refuse unknown rollback drift; refuse corrupt backup; repeat-install clean verification; repeat-install drift refusal. Temporary filesystem/SQLite only; systemd is mocked.
+- Current aggregate: 4 focused permission tests, 8 installer transaction/recovery tests, 12 vendor suite groups, 1 local Chromium end-to-end test; all passed (25 checks/groups).
+- Installer --preflight command added to archive. Live server preflight and actual systemd/database install/post-install checks remain NOT RUN.
