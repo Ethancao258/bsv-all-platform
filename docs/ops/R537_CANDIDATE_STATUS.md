@@ -18,8 +18,8 @@ Status: CANDIDATE; not RELEASE_READY or FINAL. Offline transaction, backup, roll
 ## Artifact and validation
 
 - Artifact: `/workspace/BSV_ALL_R5_3_7_CANDIDATE.zip`
-- SHA256: `9d31bf900ce9ab24e9874aced1ec3902eb76d6992432e6ccf8e215aa35da61c7`.
-- Package source commit: `b970a80dba754fd847e752ee2d143e8a02e7013e`.
+- SHA256: `d2f2f1099956856fe63464402cd160f52aea9ea6f9b5dd76161ae55ab15a4e2f`.
+- Package source commit: `268e1b1f3b75e429488c355a76c2f25474f2b3f4`.
 - `python3 tests/r537/test_operations_capabilities.py`: 4 PASS.
 - `python3 tests/r537/test_installer_recovery.py`: 8 PASS, including transaction/SQLite backup, health-failure rollback, pending recovery, drift/corrupt backup rejection, repeat-install verify/refusal.
 - `python3 tests/r537/run_vendor_suite.py --baseline-src /workspace/r537_attach/src`: 12 suite groups PASS.
@@ -37,6 +37,6 @@ Status: CANDIDATE; not RELEASE_READY or FINAL. Offline transaction, backup, roll
 
 After the artifact is uploaded to `/home/ubuntu/bsv-deploy/inbox/` and an independent exact-scope release grant exists, the candidate installer command is:
 
-`cd /home/ubuntu/bsv-deploy/inbox && echo '9d31bf900ce9ab24e9874aced1ec3902eb76d6992432e6ccf8e215aa35da61c7  BSV_ALL_R5_3_7_CANDIDATE.zip' | sha256sum -c - && sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --install --approve-scope BSV-R5.3.7-L1-OPERATIONS`
+`cd /home/ubuntu/bsv-deploy/inbox && echo 'd2f2f1099956856fe63464402cd160f52aea9ea6f9b5dd76161ae55ab15a4e2f  BSV_ALL_R5_3_7_CANDIDATE.zip' | sha256sum -c - && sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --install --approve-scope BSV-R5.3.7-L1-OPERATIONS`
 
 Read-only preflight is `sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --preflight`. It verifies the actual archive SHA against the independent grant. The installer command requires the same exact independent grant. Neither has been run against production.

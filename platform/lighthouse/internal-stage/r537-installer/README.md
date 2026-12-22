@@ -9,6 +9,6 @@ The package remains CANDIDATE. Some offline work-order cases (SIGKILL at every j
 Base digest: `2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22`
 Target digest: `d8f86124f18d51d555f6254ff726575d7e55798029be655efc62e4df187f97a2`
 Changes digest: `bffd19ff88cd4ea2872ea8e5d634c468090fd0c991de388f8cd61d4d25dc194c`
-Source commit: `b970a80dba754fd847e752ee2d143e8a02e7013e`
+Source commit: `268e1b1f3b75e429488c355a76c2f25474f2b3f4`
 
 Read-only server preflight: `sudo python3 -I -B /home/ubuntu/bsv-deploy/inbox/BSV_ALL_R5_3_7_CANDIDATE.zip --preflight` (run against the exact uploaded filename; the command validates package integrity and the same read-only server gates as install, including the exact release grant).
