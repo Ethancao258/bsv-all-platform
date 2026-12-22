@@ -4,7 +4,7 @@ Date: 2026-12-22. Package status: CANDIDATE, not FINAL.
 
 ## Passed
 
-- `python3 tests/r537/test_operations_capabilities.py` — 3 PASS (R5-L1 explicit allowlist, sales gate separation, internal dispatch gate ordering).
+- `python3 tests/r537/test_operations_capabilities.py` — 4 PASS (R5-L1 explicit allowlist, sales gate separation, internal dispatch gate ordering).
 - `python3 -m py_compile services/api/bsv1/app.py` — PASS.
 - `node --check apps/store-console/bsv1/app.js` — PASS.
 - `python3 -B quality.py` in extracted package — `INSTALLER_QUALITY_OK`.

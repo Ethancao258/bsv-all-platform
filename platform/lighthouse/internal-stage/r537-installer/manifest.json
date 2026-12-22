@@ -5,7 +5,7 @@
   },
   "changed_files": {
     "services/api/bsv1/app.py": "731f3c03c94b0b80c4a0eaaeb9b3308368761c8286f144d0190da0af0ee34c82",
-    "apps/store-console/bsv1/app.js": "13632b7f37f08abc1c8a7e813cfc5b845eb305c9aa7c2d30701e2729cdfd757a"
+    "apps/store-console/bsv1/app.js": "249b4e55aa9d00693c3d0dc8159566ff5e140dff943240cb0728b2c15fc4322a"
   },
   "registered_drift": {},
   "layouts": {
@@ -15,9 +15,9 @@
   },
   "request": {
     "base_digest": "2ee0c12891a807a5ccd6d5d3b649741d6b7b59c6ce4a56b7130cfe9e7e45aa22",
-    "target_digest": "e9deafcfeda926003034e1a1acb377468d1da7edb571d0c92f1e7fa28369a4e0",
-    "changes_digest": "499d5dc57d4330ff4f80e055798a7c297aa0d5acc24a2cf0b21bfe057ce0ce59",
+    "target_digest": "6f679b0fa646ef5f2b44cb96edc4f0e0f35b98888a08af4ce0cf6441961c6aea",
+    "changes_digest": "764f51d78c1c24b477778622aaebf04a56fbc360c184a8fe1a0a6daa152dda8e",
     "scope": "BSV-R5.3.7-L1-OPERATIONS",
-    "git_sha": "2efc89d25372158c98252da60e141b16951156d5"
+    "git_sha": "bb17c9c0c149c5cb28791cf8cf02b8ff539b8794"
   }
 }
